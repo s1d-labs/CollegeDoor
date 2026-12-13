@@ -26,7 +26,8 @@ NICK = {"U-0306": ["IITB", "IIT-B"], "U-0100": ["IITD", "IIT-D"], "U-0456": ["II
         "U-0385": ["Thapar"], "C-33641": ["VJTI"], "C-37013": ["PSG Tech"], "C-7252": ["MIT Manipal"], "U-0234": ["MAHE", "Manipal University"],
         "U-0574": ["ISI Kolkata"], "U-0120": ["Delhi University"], "U-0575": ["Jadavpur", "JU Kolkata"], "U-0410": ["MNIT"],
         "U-0530": ["MNNIT"], "U-0334": ["VNIT"], "U-0149": ["SVNIT"], "U-0284": ["MANIT"], "U-0108": ["Jamia"], "U-0496": ["AMU"],
-        "U-0500": ["BHU"], "U-0217": ["Christ University"], "U-0436": ["Amrita"], "U-0439": ["Anna University"]}
+        "U-0500": ["BHU"], "U-0217": ["Christ University"], "U-0436": ["Amrita"], "U-0439": ["Anna University"],
+        "U-0473": ["SRM", "SRMIST", "SRM Kattankulathur"], "U-0592": ["MAKAUT", "WBUT"], "U-0584": ["IIEST", "BESU"]}
 GENERIC = re.compile(r"(?i)^(government|govt\.?|shri|sri|st\.?|the)?\s*(degree|arts|science|commerce|law|b\.?ed|teachers?|training|nursing|"
                      r"pharmacy|polytechnic|mahila|women'?s|girls'?|model)?\s*(college|mahavidyalaya|institute|school|university|vidyalaya)\b")
 
@@ -56,10 +57,19 @@ def rows(f):
 
 def tidy(name):
     name = re.sub(r"\s+", " ", (name or "").replace("`", "'")).strip(" ,.")
+    name = re.sub(r"(?<=[A-Za-z)]) \d{1,4}$", "", name)  # AISHE adds a serial to some college names: "Techno India Kolkata 226"
     if name.isupper():
         name = " ".join(w if len(w) <= 3 and w not in ("AND", "OF", "THE", "FOR") else w.capitalize() for w in name.split())
         name = re.sub(r"\b(And|Of|The|For|In|At)\b", lambda m: m.group(1).lower(), name)
     return name
+
+
+def plain(md):
+    """Reddit markdown to plain text for a snippet."""
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", md or "")
+    t = re.sub(r"https?://\S+", "", t)
+    t = re.sub(r"[*_#>`~|]+", "", t).replace("&amp;", "&").replace("&#x200B;", "")
+    return re.sub(r"\s+", " ", t).strip()
 
 
 def short_forms(name, initials=True):
@@ -70,6 +80,7 @@ def short_forms(name, initials=True):
             city = m.group(1).capitalize()
             out += [f"{short} {c}" for c in [city] + CITY.get(city, [])]
     words = [w for w in re.findall(r"[A-Za-z]+", name.split(",")[0]) if w.lower() not in ("of", "and", "the", "for", "in", "at")]
+    out += ["".join(m.split(".")) for m in re.findall(r"\b(?:[A-Za-z]\.){2,}", name)]  # S.R.M. -> SRM
     if initials and 3 <= len(words) <= 6:
         out.append("".join(w[0] for w in words).upper())
     return out
@@ -84,7 +95,7 @@ def build(exp, out):
             continue
         colleges[k] = {"code": k, "name": tidy(d.get("name")), "kind": d["kind"].split("-")[1], "state": (d.get("stateName") or "").strip(),
                        "district": tidy(d.get("districtName")), "type": d.get("institutionType"), "mgmt": d.get("manegement"),
-                       "location": d.get("location"), "est": d.get("yearOfEstablishment"), "web": d.get("webSite"),
+                       "location": d.get("location"), "est": d.get("yearOfEstablishment"), "web": d.get("webSite") if "." in (d.get("webSite") or "") else None,
                        "address": tidy(d.get("address1")), "university": tidy(d.get("universityName")), "university_code": d.get("universityId"),
                        "university_type": d.get("universityType")}
     naac = {}
@@ -134,16 +145,19 @@ def build(exp, out):
         for c, phrase in hits.items():
             links.append((pid, c, phrase))
             voices[c].append({"id": pid, "sub": p.get("subreddit"), "t": p.get("created_utc"), "title": p.get("title"),
-                              "text": (p.get("selftext") or "")[:420], "score": p.get("score"), "comments": p.get("num_comments"),
+                              "text": plain(p.get("selftext"))[:420], "score": p.get("score"), "comments": p.get("num_comments"),
                               "url": "https://www.reddit.com" + (p.get("permalink") or ""), "match": phrase})
 
     # Search index: every college, with short forms and old city names for fuzzy search.
     search, states = [], collections.defaultdict(lambda: collections.Counter())
     shards = collections.defaultdict(dict)
     for c, col in colleges.items():
-        best = min((int(r["rank"]) for r in nirf.get(c, []) if str(r["rank"]).isdigit()), default=None)
+        ranked = [r for r in nirf.get(c, []) if str(r["rank"]).isdigit() and r["category"] != "Innovation"]
+        latest = max((r["year"] for r in ranked), default=None)
+        top_r = min((r for r in ranked if r["year"] == latest), key=lambda r: (r["category"] != "Overall", int(r["rank"])), default=None)
+        best = f'{top_r["year"]} {top_r["category"].title()} #{top_r["rank"]}' if top_r else ""
         aka = sorted(set(short_forms(col["name"]) + NICK.get(c, []) + [x for w in col["name"].replace(",", " ").split() for x in CITY.get(w.capitalize(), [])]))
-        search.append([c, col["name"], col["district"], col["state"], col["type"] or "", naac.get(c, {}).get("grade", ""), best or 0, " ".join(aka)])
+        search.append([c, col["name"], col["district"], col["state"], col["type"] or "", naac.get(c, {}).get("grade", ""), best, " ".join(aka)])
         states[col["state"] or "Not given"][col["district"] or "Not given"] += 1
         vs = sorted(voices.get(c, []), key=lambda v: -(v["score"] or 0))[:40]
         prog = [{"programme": (p.get("programmeId") or {}).get("programme"), "discipline": (p.get("discipline") or "").strip(),

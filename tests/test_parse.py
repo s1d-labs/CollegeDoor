@@ -120,3 +120,29 @@ def test_gujarat_frc():
     assert rid == "2023-2026/1" and d["fees_rs"] == {"2023-2024": 50000, "2024-2025": 50000, "2025-2026": 50000}
     assert d["Program"] == "Diploma Engg." and "2023-2024" not in d
     assert rows[2][0] == "2026-2029/2311"
+
+
+def test_wbjeeb_profile():
+    d = parse.wbjeeb_profile((PAGES / "wbjeeb-ABACUS.txt").read_text())
+    assert d["name"] == "ABACUS INSTITUTE OF ENGINEERING AND MANAGEMENT"
+    assert d["university"] == "Maulana Abul Kalam Azad University of Technology"
+    assert [b["intake"] for b in d["branches"]] == [90, 60, 60, 90, 60]
+    assert d["fees_sem_rs"][:2] == [76400, 46000] and len(d["fees_sem_rs"]) == 8
+    assert [(r["year"], r["placed_pct"], r["max_ctc_rs"], r["avg_ctc_rs"]) for r in d["placement"]] == [
+        ("2024", 84.0, 700000, 370000), ("2023", 82.0, 750000, 370000), ("2022", 76.0, 744000, 360000)]
+    assert "Admission" not in str(d)
+
+
+def test_money_rs():
+    assert parse.money_rs("32 LPA (Company-AMAZON)") == 3200000
+    assert parse.money_rs("₹ 1345000") == 1345000
+    assert parse.money_rs("6000Dirhams") is None
+    assert parse.money_rs("NA") is None
+
+
+def test_makaut_placement_counts_only():
+    d = parse.makaut_placement((PAGES / "makaut-placement-26.txt").read_text(), 2026)
+    assert d["students_placed"] == 28
+    assert d["by_course"]["BTech IT"] == 7 and d["by_course"]["M.Tech Information Security"] == 1
+    assert d["by_company"]["Infosys"] == 10 and d["by_company"]["Centre for Social Science and Research Kolkata"] == 1
+    assert "Student" not in str(d)

@@ -31,7 +31,7 @@ function find(text) {
   let hits = mini.search(t);
   if (!hits.length) hits = mini.search(t, { combineWith: "OR" });
   // ranked colleges first when scores are close
-  return hits.slice(0, 40).map(h => ({ r: rows[h.id], s: h.score * (rows[h.id][6] ? 1.6 : 1) * (rows[h.id][5] ? 1.15 : 1) }))
+  return hits.slice(0, 60).map(h => ({ r: rows[h.id], s: h.score * (rows[h.id][6] ? 1.6 : 1) * (rows[h.id][5] ? 1.15 : 1) }))
     .sort((a, b) => b.s - a.s).slice(0, 12).map(x => x.r);
 }
 function wireSearch(form) {
@@ -42,7 +42,7 @@ function wireSearch(form) {
     sel = -1;
     list.innerHTML = res.map(r => `<li><a href="college.html?c=${encodeURIComponent(r[0])}">
       <span class="n">${esc(r[1])}</span><span class="p">${esc([r[2], r[3]].filter(Boolean).join(", "))} · ${esc(r[0])}</span>
-      <span class="tags">${r[5] ? `<span class="tag naac">NAAC ${esc(r[5])}</span>` : ""}${r[6] ? `<span class="tag nirf">NIRF #${r[6]}</span>` : ""}</span></a></li>`).join("");
+      <span class="tags">${r[5] ? `<span class="tag naac">NAAC ${esc(r[5])}</span>` : ""}${r[6] ? `<span class="tag nirf">NIRF ${esc(r[6])}</span>` : ""}</span></a></li>`).join("");
     if (input.value.trim() && !res.length) list.innerHTML = `<li><a><span class="n">No college matches “${esc(input.value)}”.</span><span class="p">Try the town, or the AISHE code (C-12345, U-0123).</span></a></li>`;
     if (!calm && res.length) gsap.from(list.children, { y: -6, opacity: 0, duration: .25, stagger: .02, ease: "power2.out" });
   };
@@ -180,7 +180,7 @@ async function state() {
   $("#districts").addEventListener("toggle", e => {
     const ul = $("ul", e.target);
     if (!e.target.open || ul.childElementCount) return;
-    const l = byD[ul.dataset.d].slice().sort((a, b) => (b[6] ? 1e4 - b[6] : 0) - (a[6] ? 1e4 - a[6] : 0) || a[1].localeCompare(b[1]));
+    const l = byD[ul.dataset.d].slice().sort((a, b) => !!b[6] - !!a[6] || !!b[5] - !!a[5] || a[1].localeCompare(b[1]));
     ul.innerHTML = l.map(r => `<li><a href="college.html?c=${encodeURIComponent(r[0])}">${esc(r[1])}</a> <small>${esc(r[4])}${r[5] ? ` · NAAC ${esc(r[5])}` : ""}</small></li>`).join("");
     if (!calm) gsap.from(ul.children, { opacity: 0, y: 6, duration: .3, stagger: { amount: .3 } });
   }, true);

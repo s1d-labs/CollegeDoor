@@ -1,0 +1,41 @@
+                           Placement Details(2026)
+                                                                         Name of the
+Sl.     Student Name                       Course                        company
+                                                                         Centre for Social
+                                                                         Science and
+1       Student 1                          BBA                           Research Kolkata
+
+2       Student 2                          BBA                           Poridhi Solution Hub
+3       Student 3                          BBA                           SkillFied Mentor
+4       Student 4                          BBA                           SkillFied Mentor
+5       Student 5                          BBA                           SkillFied Mentor
+                                                                         CEI Design
+6       Student 6                          BBA ( Digital Marketing )     Consultancy
+                                                                         1)  Planet Spark,      2)
+7       Student 7                          BTech CSE                     Infosys
+8       Student 8                          BTech CSE                     Infosys
+9       Student 9                          BTech CSE                     Infosys
+10      Student 10                         BTech CSE                     Infosys
+11      Student 11                         BTech CSE                     TCS
+12      Student 12                         BTech IT                      IBM
+13      Student 13                         BTech IT                      TCS
+14      Student 14                         BTech IT                      TCS
+15      Student 15                          BTech IT                      TCS
+16      Student 16                         BTech IT                      TCS
+17      Student 17                         BTech IT                      Infosys
+18      Student 18                         BTech IT                      TCS
+19      Student 19                         M.Tech AI                     Infosys
+                                                                         Global College of
+                                                                         Science and
+20      Student 20                         M.Tech AI                     Technology
+                                                                         Global Institute of
+                                                                         Management and
+21      Student 21                         M.Tech AI                     Technology
+22      Student 22                         M.Tech CSE                    Infosys
+23      Student 23                         M.Tech Data Science           TCS
+                                           M.Tech Information
+24      Student 24                         Security                      TCS
+25      Student 25                         MCA                           Infosys
+26      Student 26                         MCA                           TCS
+27      Student 27                         MCA                           Infosys
+28      Student 28                         MCA                           1)  TCS,      2) Infosys
