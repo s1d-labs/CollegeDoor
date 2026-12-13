@@ -64,6 +64,7 @@ PROJECTS = [
     },
 ]
 
+AICTE_IDS = (HERE / "data" / "aicte-ids-2025-2026.txt").read_text().split()   # from the 2025-2026 institute list
 AICTE_YEARS = [f"{y}-{y + 1}" for y in range(2026, 2011, -1)]   # 2026-2027 back to 2012-2013 (years in the dashboard JS)
 PROJECTS += [
     {
@@ -83,7 +84,9 @@ PROJECTS += [
         "name": f"{FAMILY}-aicte", "title": "AICTE approved institutes per academic year",
         "target": "facilities.aicte-india.org", "proxy": "", "probe": f"{FAMILY}:aicte",
         "unit_label": "year", "record_label": "institute",
-        "items": [{"key": y, "payload": {"kind": "aicte", "year": y, "expected": 13000}} for y in AICTE_YEARS],
+        "items": [{"key": y, "payload": {"kind": "aicte", "year": y, "expected": 13000}} for y in AICTE_YEARS]
+        + [{"key": f"courses-2025-2026-{i // BATCH:03d}", "payload": {"kind": "aicte-courses", "year": "2025-2026",
+            "ids": AICTE_IDS[i:i + BATCH], "expected": len(AICTE_IDS[i:i + BATCH])}} for i in range(0, len(AICTE_IDS), BATCH)],
     },
 ]
 
@@ -97,6 +100,7 @@ PROBES = [
 
 # Pilot (lab step 5): seed a small part first, widen after the first pool runs look right. seed_queue keeps existing keys.
 PILOT = {f"{FAMILY}-aishe": lambda i: i["key"].startswith("list-") or i["key"] in ("programs-0000", "programs-0001"),
+         f"{FAMILY}-aicte": lambda i: not i["key"].startswith("courses-") or i["key"] in ("courses-2025-2026-000", "courses-2025-2026-001"),
          }   # NIRF and JoSAA pilots (2025) passed on 2026-12-13: all years seeded
 for _p in PROJECTS:
     if _p["name"] in PILOT:

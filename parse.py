@@ -227,3 +227,16 @@ def aicte_institutes(text, year):
     """AICTE approved institutes of one academic year (JSON array of arrays)."""
     return [(f"{year}/{r[0]}", {"kind": "aicte-institute", "year": year, **dict(zip(AICTE_COLS, r)), "extra": r[len(AICTE_COLS):]})
             for r in json.loads(text) if r and r[0]]
+
+
+AICTE_COURSE_COLS = ["aicte_id", "institute", "state", "program", "university", "level", "course", "institute_course", "shift",
+                     "mode", "intake"]
+
+
+def aicte_courses(text, year, aicte_id):
+    """AICTE approved courses and intake of one institute in one year: one record per institute."""
+    rows = [dict(zip(AICTE_COURSE_COLS, r)) | {"extra": r[len(AICTE_COURSE_COLS):]} for r in json.loads(text or "[]") if r]
+    for r in rows:
+        r["intake"] = _num(r.get("intake"))
+    return [(f"{year}/{aicte_id}/courses", {"kind": "aicte-courses", "year": year, "aicte_id": aicte_id,
+                                             "n_courses": len(rows), "courses": rows})]

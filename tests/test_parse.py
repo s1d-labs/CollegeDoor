@@ -96,3 +96,10 @@ def test_nirf_2017_ids_and_bands():
     [(rid, d)] = parse.nirf_band(text, 2025, "Engineering", "150")
     assert rid.startswith("2025/Engineering/band-150/") and d["state"] == "West Bengal"
     assert parse.nirf_band_links('<a href="EngineeringRanking150.html">', "Engineering") == {"150": "EngineeringRanking150.html"}
+
+
+def test_aicte_courses():
+    [(rid, d)] = parse.aicte_courses(page("aicte-courses-1-44639430272.json"), "2025-2026", "1-44639430272")
+    assert rid == "2025-2026/1-44639430272/courses" and d["n_courses"] == len(d["courses"]) > 0
+    c = d["courses"][0]
+    assert c["course"] == "MECHANICAL ENGINEERING" and c["level"] == "DIPLOMA" and c["intake"] == 120
