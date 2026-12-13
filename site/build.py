@@ -7,6 +7,7 @@ Joins: NAAC and NIRF on the AISHE code (exact). Reddit on names and short forms:
 import collections, json, pathlib, re, shutil, subprocess, sys
 
 SHARDS = 256
+ROLE = {"about": 0, "compare": 1, "mention": 2}
 STATIC = pathlib.Path(__file__).parent / "static"
 
 # Short forms people write. Short all-caps forms match with case; the rest without case.
@@ -27,13 +28,10 @@ NICK = {"U-0306": ["IITB", "IIT-B"], "U-0100": ["IITD", "IIT-D"], "U-0456": ["II
         "U-0574": ["ISI Kolkata"], "U-0120": ["Delhi University"], "U-0575": ["Jadavpur", "JU Kolkata"], "U-0410": ["MNIT"],
         "U-0530": ["MNNIT"], "U-0334": ["VNIT"], "U-0149": ["SVNIT"], "U-0284": ["MANIT"], "U-0108": ["Jamia"], "U-0496": ["AMU"],
         "U-0500": ["BHU"], "U-0217": ["Christ University"], "U-0436": ["Amrita"], "U-0439": ["Anna University"],
-        "U-0473": ["SRM", "SRMIST", "SRM Kattankulathur"], "U-0592": ["MAKAUT", "WBUT"], "U-0584": ["IIEST", "BESU"]}
-GENERIC = re.compile(r"(?i)^(government|govt\.?|shri|sri|st\.?|the)?\s*(degree|arts|science|commerce|law|b\.?ed|teachers?|training|nursing|"
-                     r"pharmacy|polytechnic|mahila|women'?s|girls'?|model)?\s*(college|mahavidyalaya|institute|school|university|vidyalaya)\b")
-
-PLAIN = set("government govt college colleges medical dental university institute institution school of and the for in at science sciences "
-            "arts commerce law engineering technology management research studies education women girls national state central "
-            "pharmacy nursing autonomous degree post graduate centre center academy higher".split())
+        "U-0473": ["SRM", "SRMIST", "SRM Kattankulathur"], "U-0592": ["MAKAUT", "WBUT"], "U-0584": ["IIEST", "BESU"],
+        "S-132": ["XLRI", "XLRI Jamshedpur", "Xavier Labour Relations Institute"], "C-1262": ["BMSCE"], "U-1257": ["COEP", "College of Engineering Pune"],
+        "U-1450": ["XIMB", "Xavier Institute of Management Bhubaneswar"], "U-0130": ["DA-IICT", "DAIICT", "Dhirubhai Ambani Institute of Information and Communication Technology"],
+        "U-0555": ["Graphic Era"]}
 
 
 def shard(code):  # same as shardOf() in app.js
@@ -115,38 +113,19 @@ def build(exp, out):
     top_year = max((r["year"] for r in top), default=None)
     top = sorted((r for r in top if r["year"] == top_year), key=lambda r: int(r["rank"]))
 
-    # Reddit: aliases -> one code. An alias that points to two colleges is dropped.
-    alias = collections.defaultdict(set)
-    for c, col in colleges.items():
-        known = c in nirf or c in NICK or col["kind"] == "universities"
-        if not known:
+    # Reddit: links made by social/resolve.py (reading agents + name resolver). An indicator, not a certain link.
+    posts = dict(rows(exp / "reddit-posts.tsv"))
+    voices, n_links = collections.defaultdict(list), 0
+    lf = exp / "reddit-links.tsv"
+    for line in (lf.open() if lf.exists() else []):
+        pid, c, said, role, score = line.rstrip("\n").split("\t")
+        p = posts.get(pid)
+        if not p or c not in colleges:
             continue
-        full = col["name"].split(",")[0].strip().lower()
-        if not GENERIC.match(full) and len(full) >= 12 and set(re.findall(r"[a-z]+", full)) - PLAIN:
-            alias[full].add(c)
-        for s in short_forms(col["name"], initials=False):
-            alias[s.lower()].add(c)
-        for s in NICK.get(c, []):
-            alias[s if (s.isupper() and len(s) <= 5) else s.lower()].add(c)
-    alias = {a: next(iter(cs)) for a, cs in alias.items() if len(cs) == 1 and len(a) >= 3}
-    exact = sorted((a for a in alias if a.isupper()), key=len, reverse=True)
-    loose = sorted((a for a in alias if not a.isupper()), key=len, reverse=True)
-    rx_exact = re.compile(r"\b(" + "|".join(map(re.escape, exact)) + r")\b")
-    rx_loose = re.compile(r"(?i)\b(" + "|".join(map(re.escape, loose)) + r")\b")
-
-    voices, links = collections.defaultdict(list), []
-    for pid, p in rows(exp / "reddit-posts.tsv"):
-        text = f"{p.get('title') or ''}\n{p.get('selftext') or ''}"
-        hits = {}
-        for m in rx_exact.finditer(text):
-            hits.setdefault(alias[m.group(1)], m.group(1))
-        for m in rx_loose.finditer(text):
-            hits.setdefault(alias[m.group(1).lower()], m.group(1))
-        for c, phrase in hits.items():
-            links.append((pid, c, phrase))
-            voices[c].append({"id": pid, "sub": p.get("subreddit"), "t": p.get("created_utc"), "title": p.get("title"),
-                              "text": plain(p.get("selftext"))[:420], "score": p.get("score"), "comments": p.get("num_comments"),
-                              "url": "https://www.reddit.com" + (p.get("permalink") or ""), "match": phrase})
+        n_links += 1
+        voices[c].append({"id": pid, "sub": p.get("subreddit"), "t": p.get("created_utc"), "title": p.get("title"),
+                          "text": plain(p.get("selftext"))[:420], "score": p.get("score"), "comments": p.get("num_comments"),
+                          "url": "https://www.reddit.com" + (p.get("permalink") or ""), "match": said, "role": role})
 
     # Search index: every college, with short forms and old city names for fuzzy search.
     search, states = [], collections.defaultdict(lambda: collections.Counter())
@@ -159,7 +138,7 @@ def build(exp, out):
         aka = sorted(set(short_forms(col["name"]) + NICK.get(c, []) + [x for w in col["name"].replace(",", " ").split() for x in CITY.get(w.capitalize(), [])]))
         search.append([c, col["name"], col["district"], col["state"], col["type"] or "", naac.get(c, {}).get("grade", ""), best, " ".join(aka)])
         states[col["state"] or "Not given"][col["district"] or "Not given"] += 1
-        vs = sorted(voices.get(c, []), key=lambda v: -(v["score"] or 0))[:40]
+        vs = sorted(voices.get(c, []), key=lambda v: (ROLE[v["role"]], -(v["score"] or 0)))[:40]
         prog = [{"programme": (p.get("programmeId") or {}).get("programme"), "discipline": (p.get("discipline") or "").strip(),
                  "level": (p.get("levelId") or {}).get("level"), "intake": p.get("intake"), "mode": (p.get("modeId") or {}).get("mode"),
                  "years": p.get("durationYear")} for p in (programs.get(c) or {}).get("programs") or []]
@@ -174,14 +153,12 @@ def build(exp, out):
     dump = lambda p, o: p.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":")))
     dump(out / "data" / "search.json", search)
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
-    n_reddit = len({p for p, _, _ in links})
+    n_reddit = len({v["id"] for vs in voices.values() for v in vs})
     dump(out / "data" / "meta.json", {"colleges": len(colleges), "naac": len(naac), "nirf": len(nirf), "reddit_posts": n_reddit,
-                                      "reddit_links": len(links), "top": top, "top_year": top_year})
+                                      "reddit_links": n_links, "top": top, "top_year": top_year})
     for i, d in shards.items():
         dump(out / "data" / "c" / f"{i}.json", d)
-    (exp / "reddit-links.tsv").write_text("".join(f"{p}\t{c}\t{m}\n" for p, c, m in links))
-    print(f"colleges {len(colleges)}  naac {len(naac)}  nirf {len(nirf)}  aliases {len(alias)}  reddit posts linked {n_reddit}  links {len(links)}")
-    print("top linked:", collections.Counter(c for _, c, _ in links).most_common(12))
+    print(f"colleges {len(colleges)}  naac {len(naac)}  nirf {len(nirf)}  reddit posts linked {n_reddit}  links {n_links}")
 
 
 if __name__ == "__main__":

@@ -147,10 +147,10 @@ async function college() {
   const v = c.reddit;
   const mark = (text, m) => esc(text).replace(new RegExp(`(${m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"), "<mark>$1</mark>");
   $("#voices").innerHTML = `<h2>What students say</h2>
-    <p class="note">Reddit posts that name this college. We match names, so a post can be about another college with a similar name. Usernames are not kept.</p>
+    <p class="note">Reddit posts that talk about this college, read and sorted by an AI model: posts about the college first, then comparisons, then mentions. A link can be wrong. Usernames are not kept.</p>
     ${v.length ? v.map(p => `<article class="voice"><h3><a href="${esc(p.url)}" rel="nofollow noopener">${mark(p.title, p.match)}</a></h3>
       ${p.text ? `<p>${mark(p.text.length >= 420 ? p.text + "…" : p.text, p.match)}</p>` : ""}
-      <div class="m"><span>r/${esc(p.sub)}</span><span>${new Date(p.t * 1000).toLocaleDateString("en-IN", { year: "numeric", month: "short" })}</span>
+      <div class="m"><span class="role">${{about: "About this college", compare: "Compares it with others", mention: "Mentions it"}[p.role] || ""}</span><span>r/${esc(p.sub)}</span><span>${new Date(p.t * 1000).toLocaleDateString("en-IN", { year: "numeric", month: "short" })}</span>
       <span>${fmt(p.score)} votes</span><span>${fmt(p.comments)} comments</span></div></article>`).join("")
       + (c.reddit_total > v.length ? `<p class="note">Showing the ${v.length} posts with most votes of ${c.reddit_total}.</p>` : "")
     : `<p class="empty">No Reddit post in our sample names this college yet.</p>`}`;
