@@ -194,7 +194,7 @@ The file holds links only. Most of the links are not yet scraped.
 
 ## 9. Joins by name: checks (2026-12-13)
 
-Sources without an AISHE code are joined by name inside the state: UGC colleges, NMC, Maharashtra FRA, Gujarat FRC, WBJEEB, HSTES and OpenStreetMap.
+Sources without an AISHE code are joined by name inside the state: UGC colleges, NMC, PCI, Maharashtra FRA, Gujarat FRC, WBJEEB, HSTES and OpenStreetMap.
 A check of the UGC join found these errors:
 
 - 402 AISHE colleges each got 2 or more different UGC colleges.
@@ -208,4 +208,31 @@ A check of the UGC join found these errors:
 - A join on the name alone is dropped when the two affiliating universities clearly differ. Some of these can be true changes of university.
 - When two different source colleges land on one AISHE college, only a single town-confirmed one is kept. Fee bodies are exempt: they list the wings of one college under separate codes.
 
-Result for UGC colleges: 5,850 joins (was 7,317 before the checks). Two hand samples of 30 joins each were all correct. Every join by name is still an indicator, and the college page says so.
+Result for UGC colleges: 5,850 joins (was 7,317 before the checks). Two hand samples of 30 joins each were all correct.
+
+A second check (2026-12-13, from the PCI join) found joins where only the first proper word differs:
+"Sai School of Pharmacy" to "School of Pharmacy", "Hari Institute of Technology" to "Dharam Institute of Technology".
+The token-sort score of these pairs is 90 or more.
+
+- `match_name` now requires the first proper word of each name to occur in the other name (or the AISHE district).
+- Initials ("G.D." for "Gori Devi"), close spellings ("Shaheed", "Shahid"), society prefixes ("TES's") and number prefixes pass.
+- UGC colleges: 74 joins removed, 52 added, 10 moved to another college; 5,828 joins.
+  In a sample of 30 removed joins, about 20 were wrong. All 9 moved joins in a sample went to the right college.
+- Maharashtra FRA: 15 joins removed. In the list of removed joins, most were wrong (for example "Latur College of Pharmacy" to "Nagpur College of Pharmacy").
+
+Every join by name is still an indicator, and the college page says so.
+
+## 10. Pharmacy Council of India (checked 2026-12-13)
+
+- Source: the lists of approved institutions on www.pci.gov.in. A GET of a list page with the header
+  `X-Requested-With: XMLHttpRequest` returns the whole list as JSON. There is no login, captcha or token.
+- 8 lists: degree (2,228 rows), diploma (5,128), Pharm.D (458), Pharm.D post-baccalaureate (194), M.Pharm (3,909 rows, 1,364 codes),
+  degree only for conduct (1,289), diploma only for conduct (2,797) and bridge course (28).
+- Fields: state, institution name, PCI code, examining body, approval section and the council's decision text.
+- Intake and session are only in the decision text ("Extend approval up to 2026-2027 academic session for 100 admissions").
+  In the degree list, 866 of 2,228 decisions give an intake. The other decisions are general instructions to the institution.
+- The list has no AISHE code, address or PIN. The town is in the name. `pci_split` cuts the name after its last institution word
+  and uses the rest as town words. Then the checks of section 9 apply.
+- Result: 2,976 AISHE colleges joined, of 6,662 PCI codes. 224 joins were dropped because two PCI codes landed on one college.
+  A hand sample of 25 joins was all correct.
+

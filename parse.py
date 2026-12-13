@@ -454,3 +454,30 @@ def site_links(text, base_url):
             seen.add(url)
             out.append({"url": url, "text": label, "topic": topic, "pdf": u.path.lower().endswith(".pdf")})
     return out
+
+
+_PCI_COURSE = re.compile(r"admissions?\s+(?:u/s 12 of the Pharmacy Act\s+)?for\s+(.{2,40}?)\s+course", re.I)
+_PCI_HEAD = re.compile(r"^(B\.? ?Pharm(?: \(Practice\))?|D\.? ?Pharm|M\.? ?Pharm(?: \([^)]{1,60}\))?|Pharm\.? ?D(?: \(PB\))?)(?!\w)", re.I)
+
+
+def _pci_text(t):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(t or ""))).strip()
+
+
+def pci(text, list_name):
+    """PCI approved-institution list (JSON). One record per PCI code: an M.Pharm institution has one row per specialisation.
+    Intake and approval years are only in the free-text decision; the text is kept as given."""
+    out = {}
+    for r in json.loads(text).get("data") or []:
+        code = (r.get("naming_series") or "").strip()
+        if not code:
+            continue
+        t = _pci_text(r.get("pci_decision"))
+        m = _PCI_COURSE.search(t) or _PCI_HEAD.match(t)
+        n = re.search(r"(\d+)\s*admissions?", t, re.I)
+        dec = {"text": t, "course": m.group(1) if m else None, "intake": int(n.group(1)) if n else None,
+               "sessions": sorted(set(re.findall(r"\b(20\d\d-20\d\d)\b", t)))}
+        rec = out.setdefault(code, {"kind": "pci", "list": list_name, "pci_code": code, "decisions": [],
+                                    **{k: (v or "").strip() for k, v in r.items() if k not in ("naming_series", "pci_decision")}})
+        rec["decisions"].append(dec)
+    return [(f"{list_name}/{c}", d) for c, d in out.items()]

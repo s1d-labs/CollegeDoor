@@ -172,6 +172,22 @@ def _mkey(name):
     return re.sub(r"\b(?:district|distt|dist)\s+\w+", " ", n)
 
 
+_FILLER = {"of", "and", "the", "for", "at", "in", "sri", "shri", "shree", "smt", "late", "dr", "st", "pandit", "pt", "padmashri", "padmashree", "sou", "sau", "hon", "ble", "honble"}
+
+
+def _covers(q, name, district=""):
+    """The first proper word of the source name is in the AISHE name: "Sai School of Pharmacy" is not "School of Pharmacy",
+    "Hari Institute of Technology" is not "Dharam Institute of Technology" (token sort >= 90). Initials ("G.D." for "Gori Devi")
+    and spellings ("Shaheed", "Shahid") pass. Found on 2026-12-13; checking every word instead dropped 27 right joins for 3 wrong ones."""
+    from rapidfuzz import fuzz
+    ws = q.split() + [""]
+    w = next((w for w, nxt in zip(ws, ws[1:]) if len(w) >= 3 and w not in _FILLER and nxt != "s" and not w.isdigit()), None)   # not a society prefix ("TES's")
+    t = next((t for t in name.split() if t not in _FILLER and not t.isdigit()), "")   # AISHE puts a code before some polytechnics
+    target = f"{name} {district}"
+    return (w is None or w in target.replace(" ", "") or fuzz.partial_ratio(w, target) >= 80
+            or fuzz.ratio(w, t) >= 70 or (len(t) <= 3 < len(w) and t[:1] == w[:1]))
+
+
 def match_name(name, codes, colleges):
     """Institute name from a state source -> one AISHE code in that state, or None. Fuzzy (token sort >= 90), one clear winner."""
     from rapidfuzz import fuzz, process
@@ -184,7 +200,8 @@ def match_name(name, codes, colleges):
             _cand_cache[id(codes)] = (codes, {c: _mkey(colleges[c]["name"]) for c in codes})
         cand = _cand_cache[id(codes)][1]
         hits = process.extract(q, cand, scorer=fuzz.token_sort_ratio, limit=3, score_cutoff=90)
-        _match_cache[key] = hits[0][2] if hits and (len(hits) == 1 or hits[1][1] < hits[0][1] - 3) else None
+        win = hits[0] if hits and (len(hits) == 1 or hits[1][1] < hits[0][1] - 3) else None
+        _match_cache[key] = win[2] if win and _covers(q, win[0], _mkey(colleges[win[2]].get("district") or "")) and _covers(win[0], q) else None
     return _match_cache[key]
 
 
@@ -194,6 +211,26 @@ def towns(addr):
     parts = [p for p in parts if p and len(p) < 30 and not re.search(r"(?i)\b(?:road|marg|street|lane|near|opp|campus|no\b|p\.?\s?o\b|tal|teh|via|post|dist)", p)]
     dist = [d.strip() for d in re.findall(r"(?i)\bdist(?:rict|t)?\.?\s*[:-]*\s*([A-Za-z][A-Za-z ]+)", addr or "")]
     return list(dict.fromkeys(parts[:2] + dist))
+
+
+PCI_STATE = {"dadra and nagar haveli": "The Dadra and Nagar Haveli and Daman and Diu"}   # other PCI state names match AISHE (case aside)
+PCI_COURSE = {"degree": "B.Pharm", "degree-conduct": "B.Pharm", "diploma": "D.Pharm", "diploma-conduct": "D.Pharm", "pharm-d": "Pharm.D",
+              "pharm-d-pb": "Pharm.D (PB)", "m-pharm": "M.Pharm", "bridge": "B.Pharm (Practice)"}
+_PCI_TAIL = re.compile(r"(?i)^(.*\b(?:pharmacy|pharmaceutical sciences?|pharmaceutical education and research|polytechnic|college|institute|"
+                       r"university|vidyapeeth|mahavidyalaya|research|sciences|technology|education)\b\.?)(.*)$")
+
+
+def pci_split(name, state):
+    """PCI writes the town after the name with no comma ("Adarsa College Of Pharmacy G Kothapalli E G Distt Andhra Pradesh")
+    -> ("Adarsa College Of Pharmacy", "G Kothapalli E G, Kothapalli"): the name up to its last institution word, and the rest as towns."""
+    n = re.sub(r"(?i)\s*formerly known as.*$", "", re.sub(r"\s+", " ", name or "")).strip(" ,.-")
+    n = re.sub(r"(?i)[\s,.(-]*" + re.escape(state.strip()) + r"\)?$", "", n)
+    n = re.split(r"(?i)\s(?:distt?\.?|district|dt\.?)(?:\s|$)", n)[0]
+    m = _PCI_TAIL.match(n)
+    head, rest = (m.group(1), m.group(2)) if m else (n, "")
+    head, rest = head.strip(" ,.-"), re.sub(r"\d{6}", "", rest).strip(" ,.-")
+    words = [w for w in re.split(r"[\s,]+", rest) if len(w) >= 4 and not re.match(r"(?i)(?:road|near|post|vill|village|tal|taluka|tq|po)$", w)]
+    return head, ", ".join(dict.fromkeys([rest] + words) if rest else [])
 
 
 def match_place(name, addr, codes, colleges):
@@ -370,6 +407,27 @@ def build(exp, out):
             nmc_pg[c].append({"course": d.get("course_name"), "type": d.get("course_type"), "seats": d.get("approved_seat")})
     print(f"nmc: {len(nmc_ug)} MBBS colleges and {len(nmc_pg)} PG colleges matched of {len(nmc_code)} NMC colleges; {dict(nmc_stats)}")
 
+    # PCI: approved pharmacy courses and intake, matched by name inside the state (indicator). One PCI code is in several lists.
+    pci_rows = list(rows(exp / "pci.tsv"))
+    pci_first = {}
+    for k, d in pci_rows:
+        pci_first.setdefault(d["pci_code"], d)
+    pci_ents = []
+    for code, d in pci_first.items():
+        nm, ad = pci_split(d.get("institution_name"), d.get("state_name") or "")
+        pci_ents.append({"id": code, "name": nm, "addr": ad, "state": PCI_STATE.get((d.get("state_name") or "").strip().lower(), d.get("state_name"))})
+    pci_link, pci_stats = link(pci_ents, colleges, by_state)
+    pci = collections.defaultdict(lambda: {"codes": {}, "courses": []})
+    for k, d in pci_rows:
+        c = pci_link.get(d["pci_code"], (None,))[0]
+        if not c:
+            continue
+        pci[c]["codes"][d["pci_code"]] = {"name": d.get("institution_name"), "exam": d.get("examiningauthority_name")}
+        for x in d["decisions"]:
+            pci[c]["courses"].append({"list": d["list"], "code": d["pci_code"], "course": x["course"] or PCI_COURSE.get(d["list"]),
+                                      "intake": x["intake"], "session": (x["sessions"] or [None])[-1]})
+    print(f"pci: {len(pci)} colleges matched of {len(pci_first)} PCI institutions; {dict(pci_stats)}")
+
     # UGC: 2(f) / 12B status of colleges and universities, matched by name inside the state (indicator).
     ugc = {}
     ugc_rows = list(rows(exp / "ugc.tsv"))
@@ -461,7 +519,7 @@ def build(exp, out):
         i, j = int(g[0] * 4), int(g[1] * 4)
         cand = sorted((km(g, geo[o]), o) for di in (-1, 0, 1) for dj in (-1, 0, 1) for o in cells[(i + di, j + dj)] if o != c)
         around[c] = [[o, colleges[o]["name"], naac.get(o, {}).get("grade", ""), colleges[o]["type"] or "", round(d, 1)] for d, o in cand[:12] if d <= 30]
-    print(f"geo: {len(geo)} placed, {sum(1 for g in geo.values() if g[2] != 'district')} exact")
+    print(f"geo: {len(geo)} placed, not at a district centre {sum(1 for g in geo.values() if g[2] != 'district')}")
 
     # Search index: every college, with short forms and old city names for fuzzy search.
     search, states = [], collections.defaultdict(lambda: collections.Counter())
@@ -488,7 +546,7 @@ def build(exp, out):
         shards[shard(c)][c] = {
             **col, "naac": naac.get(c), "nirf": sorted(nirf.get(c, []), key=lambda r: (-r["year"], r["category"])),
             "programs": prog, "programs_note": (programs.get(c) or {}).get("message"), "reddit": vs, "reddit_total": len(voices.get(c, [])),
-            "placements_other": extra.get(c, []), "josaa": josaa.get(c, []), "nmc": nmc_ug.get(c), "nmc_pg": nmc_pg.get(c, []),
+            "placements_other": extra.get(c, []), "josaa": josaa.get(c, []), "nmc": nmc_ug.get(c), "nmc_pg": nmc_pg.get(c, []), "pci": pci.get(c),
             "ugc": ugc.get(c), "near": near.get(c), "fees": fees.get(c, []), "fee_pages": site_fee.get(c, []),
             "geo": dict(zip(("lat", "lon", "how"), geo[c])) if c in geo else None, "around": around.get(c, [])}
 
@@ -502,7 +560,7 @@ def build(exp, out):
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
     n_reddit = len({v["id"] for vs in voices.values() for v in vs})
     dump(out / "data" / "meta.json", {"colleges": len(colleges), "naac": len(naac), "nirf": len(nirf), "reddit_posts": n_reddit,
-                                      "josaa": len(josaa), "nmc": len(nmc_ug), "ugc": len(ugc), "fees": len(fees), "geo": len(geo), "geo_exact": sum(1 for g in geo.values() if g[2] != "district"), "programs": sum(1 for p in programs.values() if p.get("programs")),
+                                      "josaa": len(josaa), "nmc": len(nmc_ug), "pci": len(pci), "ugc": len(ugc), "fees": len(fees), "geo": len(geo), "geo_exact": sum(1 for g in geo.values() if g[2] != "district"), "programs": sum(1 for p in programs.values() if p.get("programs")),
                                       "reddit_links": n_links, "top": top, "top_year": top_year})
     for i, d in shards.items():
         dump(out / "data" / "c" / f"{i}.json", d)
