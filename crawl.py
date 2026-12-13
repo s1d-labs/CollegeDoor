@@ -306,8 +306,8 @@ def do_hstes(hub, s, p):
 # and NIRF data PDFs found there are parsed for placement counts. One item = one college, at most SITE_REQUESTS requests.
 SITE_REQUESTS = 15
 SITE_PAGES = 5            # HTML pages after the home page
-SITE_PDFS = 6
-PDF_CAP = 40 * 1024 * 1024
+SITE_PDFS = 4   # 56,000 sites: keep the bucket (500 GB, half used) in mind
+PDF_CAP = 25 * 1024 * 1024
 
 
 def _rank(link):

@@ -42,7 +42,7 @@ mark { background: linear-gradient(transparent 55%, #FFE27A 55%); color: inherit
 @media (max-width: 860px) { .bar nav a:not(.keep) { display: none; } .bar .mini { display: none; } }
 
 /* ---------- search box ---------- */
-.search { position: relative; }
+.search { position: relative; z-index: 50; }   /* above later siblings that GSAP leaves with a transform (own stacking context) */
 .search .box { display: flex; align-items: center; gap: 8px; background: var(--card); border: 2px solid var(--ink); border-radius: 12px; padding: 5px 5px 5px 14px;
   box-shadow: 3px 3px 0 var(--ink); }
 .search .box:focus-within { border-color: var(--crimson); box-shadow: 3px 3px 0 var(--crimson); }
