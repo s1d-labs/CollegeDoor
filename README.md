@@ -23,7 +23,7 @@ Checked on 2026-12-13, before the build.
 |---|---|---|---|
 | `collegedoor-aishe` | AISHE directory (pdf.aishe.nic.in) | 54,560 colleges, 1,441 universities, 17,135 standalone institutions; the programmes of each (intake, level, duration, mode, discipline) | 3 list items + 293 batches of 250 institutions |
 | `collegedoor-nmc` | NMC (nmc.org.in) | MBBS seats of 839 colleges (140,664 seats); 10,744 PG course rows | 7 pages |
-| `collegedoor-nirf` | NIRF (www.nirfindia.org) | ranked institutions 2021-2025 with scores; from each data PDF: sanctioned intake, placement, median salary, higher studies | 68 ranking pages |
+| `collegedoor-nirf` | NIRF (www.nirfindia.org) | ranked institutions 2017-2025 with scores; from each data PDF: sanctioned intake, placement, median salary, higher studies; rank bands 101-300 (name, city, state) | 102 ranking pages + 102 band items |
 | `collegedoor-josaa` | JoSAA (josaa.admissions.nic.in) | opening and closing ranks per institute, programme, quota, seat type and gender | 70 items (2016-2025, rounds 1-7) |
 | `collegedoor-naac` | NAAC (naac.gov.in) | 7,566 colleges, 497 universities and 290 autonomous colleges with a valid accreditation: grade, CGPA, cycle, date, AISHE id | 1 file (the xlsx goes to the bucket too) |
 | `collegedoor-ugc` | UGC (www.ugc.gov.in) | 1,307 universities; 14,996 colleges under 2(f) / 12B | 2 lists |
@@ -33,6 +33,7 @@ Record ids:
 - AISHE: the AISHE code (`C-59634`, `U-0456`, `S-1802`); programmes: `<code>/programs`.
 - NMC: `mbbs/<college_code>`, `pg/<row id>`.
 - NIRF: `<year>/<category>/<NIRF id>`. The NIRF id holds the AISHE code: `IR-E-U-0456` is `U-0456` (field `aishe_code`).
+  2017 ids (`IR17-COLL-1-29115`) have no AISHE code. Band rows: `<year>/<category>/band-<150|200|300>/<hash of name, city, state>`.
 - JoSAA: `<year>/r<round>/<hash of institute, programme, quota, seat type, gender>`.
 - NAAC: `<Track-Id>/<AISHE id>` (NAAC gives the same Track-Id to some different colleges).
 - UGC: `university/<UGC id>`; colleges have no id on the site: `college/<hash of name, university, district, state>`.
@@ -42,7 +43,7 @@ Every record has a `kind` field. Each NIRF data PDF goes to the bucket at `colle
 
 ## Task
 
-One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `aishe-list`, `aishe-programs`, `nmc`, `nirf`,
+One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `aishe-list`, `aishe-programs`, `nmc`, `nirf`, `nirf-bands`,
 `josaa`, `naac`, `ugc`, `aicte`. The parsers are in `parse.py` and are pure functions.
 
 ## How to check it
@@ -73,7 +74,7 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 ## Not done
 
 - College fees. No government source in this family has them. State fee regulatory committees publish them per state.
-- AICTE course intake per institute, NIRF 2016-2020, CSAB ranks, JoSAA seat matrix (calls are in docs/SOURCE.md).
+- AICTE course intake per institute, NIRF 2016, CSAB ranks, JoSAA seat matrix (calls are in docs/SOURCE.md).
 - The AICTE `faculty.php` call (data on persons) is not collected (lab rule 3).
 - Social media comments (see Decisions).
 - The pool runs have not started yet: the setup workflow runs after this PR is merged.

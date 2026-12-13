@@ -82,3 +82,17 @@ def test_aishe_programs_no_survey():
     text = '{"message":"No records match the given criteria, as the institute has not yet participated in any DCF survey.","status":417,"data":"uri=/x"}'
     [(rid, d)] = parse.aishe_programs(text, "C-2")
     assert rid == "C-2/programs" and d["n_programs"] == 0 and "DCF survey" in d["message"]
+
+
+def test_nirf_pdf_2017():
+    d = parse.nirf_pdf(page("nirf-2017-IR17-COLL-1-29115.txt"))
+    assert d["placement"]["UG [3 Years]"] == [{"graduation_year": "2015-16", "placed": 122, "higher_studies": 839, "median_salary": 400000}]
+    assert len(d["placement"]) == 3
+
+
+def test_nirf_2017_ids_and_bands():
+    assert parse._aishe_from_nirf("IR17-COLL-1-29115") is None
+    text = "<table><tr><td>Amity University</td><td>Kolkata</td><td>West Bengal</td></tr><tr><td></td><td></td><td></td></tr></table>"
+    [(rid, d)] = parse.nirf_band(text, 2025, "Engineering", "150")
+    assert rid.startswith("2025/Engineering/band-150/") and d["state"] == "West Bengal"
+    assert parse.nirf_band_links('<a href="EngineeringRanking150.html">', "Engineering") == {"150": "EngineeringRanking150.html"}

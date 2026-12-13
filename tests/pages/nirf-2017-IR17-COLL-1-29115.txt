@@ -1,0 +1,92 @@
+Submitted Institute Data for National Institute Ranking Framework (NIRF)
+Institute ID: IR17-COLL-1-29115 (COLLEGE)
+Institute Name: Miranda House
+
+Faculty Details
+
+        No. of Faculty members with Ph.D qualification                                    Total no. of Faculty members                                          No. of Women Faculty members
+
+ 142                                                                     233                                                                     195
+
+Student Details
+
+                                                                                  No. of                                                                                                                 No. of
+                                         Approve           No. of Male            Female            Total no.of           No. of              No. of              No. of              No. of         students from
+  Academic           Program            Intake of all        students            students            students         students from       students from      students from       students from          Socially
+     Year              Level              years of        studying in all     studying in all     studying in all       Within the           Outside             Outside         Economically         Challenged
+                                         duration           years of all        year of all        years of all            State              State              Country           Backward             Category
+                                                             programs           programs            programs                                                                          Class            (SC, ST &
+                                                                                                                                                                                                          OBC)
+
+ 2015-16          UG                  1055                0                   3514                3514               1142                2328                44                  848                 1070
+
+ 2015-16          PG                  323                 0                   540                 540                182                 352                 6                   114                 146
+
+ 2015-16          PHD                 25                  10                  15                  25                 22                  3                   0                   2                   4
+
+Placement and Higher Studies
+
+            Academic Year                                  Program                       No. of students placed through               No. of students selected for           Median salary of placed graduates
+                                                                                                campus placement                              Higher Studies                                 (in Rs.)
+
+ 2015-16                                    PG [2 Years]                               0                                          25                                         0
+
+ 2015-16                                    UG [3 Years]                               122                                        839                                        400000
+
+ 2015-16                                    UG [4 Years]                               7                                          24                                         354000
+
+University Exam Details
+
+            Academic Year                                  Program                       No. of students admitted in the           No. of students admitted through              No. of students graduating in
+                                                                                                      first year                               lateral entry                       minimum stipulated time
+
+ 2015-16                                    PG [2 Years]                               268                                        0                                          254
+
+ 2015-16                                    UG [3 Years]                               1083                                       0                                          988
+
+ 2015-16                                    UG [4 Years]                               57                                         0                                          43
+
+Financial Resources and its Utilization
+
+        Financial Year                      Annual Capital Expenditure (in Rs.)                       Annual Operational Expenditure (in Rs.)                         Total Annual Expenditure (in Rs.)
+
+ 2013-14                            8851505.00                                                  324396372.00                                                333247877.00
+
+ 2014-15                            5328830.00                                                  387458415.00                                                392787245.00
+
+ 2015-16                            8200806.00                                                  392152111.00                                                400352917.00
+
+Publication Details (For last 3 calendar years, i.e. 2013, 2014, 2015) (Source of data - Clarivate Analytics, Elsevier B.V. and Indian Citation Index.)
+
+                 Source of Data                                          Publications                                            Citations                                 Top 25 % Highly Cited Papers
+
+ Web of Science                                        21                                                    88                                                    0
+
+ Scopus                                                106                                                   474                                                   28
+
+
+
+                          Source of Data                                                            Publications                                                              Citations
+
+ Indian Citation Index                                                   2                                                                       0
+
+Facilities for Physically Challenged Students
+
+                                                                         Do your institution have provision for walking aids, including              Do your institution have specially designed toilets for
+             Do your institution have Lifts/Ramps ?                      wheelchairs and transportation from one building to another                                 handicapped students?
+                                                                                            for handicapped students?
+
+ Yes, in all the buildings                                               Yes, in all the buildings                                               Yes, in all the buildings
+
+Perception Details
+
+                          Peer Perception                                                      Employer Perception                                                       Public Perception
+
+ 56                                                                      3                                                                       339
+
+
+
+
+
+
+Responsibility for accuracy and authenticity of data lies with the concerned institution.

@@ -13,7 +13,11 @@ SLOW = {"max_workers": 2, "threads": 1, "delay_ms": 2000}
 AISHE_CODES = (HERE / "data" / "aishe-codes.txt").read_text().split()
 BATCH = 250   # programme calls per item: about 10 minutes at 2 s each
 
-NIRF_CATEGORIES = {   # from https://www.nirfindia.org/Rankings/<year>/Ranking.html
+NIRF_CATEGORIES = {   # from https://www.nirfindia.org/Rankings/<year>/Ranking.html (2017-2020: Ranking<year>.html)
+    2017: "College Engineering Management Overall Pharmacy University",
+    2018: "Architecture College Engineering Law Management Medical Overall Pharmacy University",
+    2019: "Architecture College Engineering Law Management Medical Overall Pharmacy University",
+    2020: "Architecture College Dental Engineering Law Management Medical Overall Pharmacy University",
     2021: "Architecture College Dental Engineering Law Management Medical Overall Pharmacy Research University",
     2022: "Architecture College Dental Engineering Law Management Medical Overall Pharmacy Research University",
     2023: "Agriculture Architecture College Dental Engineering Innovation Law Management Medical Overall Pharmacy Research University",
@@ -46,8 +50,9 @@ PROJECTS = [
         "name": f"{FAMILY}-nirf", "title": "NIRF rankings with each institution's data (placements, median salary, intake)",
         "target": "www.nirfindia.org", "proxy": "", "probe": None,   # nirfindia.org answers 403 to short User-Agents; a probe could hold the work
         "unit_label": "ranking page", "record_label": "ranked institution",
-        "items": [{"key": f"{y}-{c}", "payload": {"kind": "nirf", "year": y, "category": c, "expected": 100}}
-                  for y in sorted(NIRF_CATEGORIES, reverse=True) for c in NIRF_CATEGORIES[y].split()],
+        "items": [{"key": f"{y}-{c}{suffix}", "payload": {"kind": kind, "year": y, "category": c, "expected": n}}
+                  for y in sorted(NIRF_CATEGORIES, reverse=True) for c in NIRF_CATEGORIES[y].split()
+                  for suffix, kind, n in [("", "nirf", 100), ("-bands", "nirf-bands", 100)]],
     },
     {
         "name": f"{FAMILY}-josaa", "title": "JoSAA opening and closing ranks per year and round",
@@ -92,8 +97,7 @@ PROBES = [
 
 # Pilot (lab step 5): seed a small part first, widen after the first pool runs look right. seed_queue keeps existing keys.
 PILOT = {f"{FAMILY}-aishe": lambda i: i["key"].startswith("list-") or i["key"] in ("programs-0000", "programs-0001"),
-         f"{FAMILY}-nirf": lambda i: i["payload"]["year"] == 2025,
-         f"{FAMILY}-josaa": lambda i: i["payload"]["year"] == 2025}
+         }   # NIRF and JoSAA pilots (2025) passed on 2026-12-13: all years seeded
 for _p in PROJECTS:
     if _p["name"] in PILOT:
         _p["items"] = [i for i in _p["items"] if PILOT[_p["name"]](i)]

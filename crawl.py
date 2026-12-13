@@ -113,6 +113,15 @@ def do_nirf(hub, s, p):
         yield rid, d
 
 
+def do_nirf_bands(hub, s, p):
+    """Rank bands (101-150, 151-200, ...) linked from one ranking page: name, city and state only."""
+    year, cat = p["year"], p["category"]
+    page = get(hub, s, f"https://www.nirfindia.org/Rankings/{year}/{cat}Ranking.html").text
+    for band, name in sorted(parse.nirf_band_links(page, cat).items()):
+        pause(hub)
+        yield from parse.nirf_band(get(hub, s, f"https://www.nirfindia.org/Rankings/{year}/{name}").text, year, cat, band)
+
+
 def pdf_text(data):
     import pypdf
     reader = pypdf.PdfReader(io.BytesIO(data))
@@ -189,7 +198,7 @@ def do_aicte(hub, s, p):
     yield from parse.aicte_institutes(get(hub, s, url, timeout=600).text, p["year"])   # one call took 257 s
 
 
-KINDS = {"naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "josaa": do_josaa}
+KINDS = {"naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes
