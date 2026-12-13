@@ -40,14 +40,20 @@ Arctic Shift notes:
 - Privacy: keep only the text, date, score, subreddit and permalink. Drop `author`, `author_fullname`, `author_flair_*` and
   `profile_img` when the record is parsed.
 
-State on 2026-12-13, 13:30 IST: every Arctic Shift call from the box answers 422 "Timeout. Maybe slow down a bit", also
-small queries after an hour without calls. No Reddit data is collected.
+State on 2026-12-13, 14:30 IST:
+- Arctic Shift search calls still answer 422. Its id calls work: `/api/posts/ids` and `/api/comments/search?link_id=ID`.
+- PullPush (api.pullpush.io) shows a Cloudflare check: not used.
+- The BitTorrent dump is not used (decision of the owner, 2026-12-13).
 
-Open route that needs a decision: the per-subreddit dump "top 40k subreddits" (academictorrents.com/details/
-56aa49f9653ba545f48df2e33679f014d2829c10, one comments file and one submissions file for each subreddit, Pushshift data to
-2023-03, then u/raiderbdev). It is only available over BitTorrent. The box shares the team's public IP, so a torrent client
-there is a choice for the owner. If yes: fetch only the files of the subreddits below, drop all `author*` fields when the file
-is read, and keep the result in the bucket (not in `ws_trideep`, which the whole team reads).
+Route in use (decision of the owner, 2026-12-13): `social/reddit.py`.
+- Posts: the Apify actor `red_crawler/reddit-search` (free actor, Apify compute only). The owner gave the Apify token.
+  The token stays in `~/.config/s1d/apify.env` on the box, never in the repo.
+- Grid: 6 subreddits x 8 topics, 250 results each (Reddit search gives about 250 at most).
+- Comments: Arctic Shift `/api/comments/search?link_id=ID&limit=100`, one call each 3 s, for posts with 5 or more comments.
+- Every `author*` field is dropped before the file is written.
+- Result: `ws_trideep.collegedoor_reddit_posts` and `collegedoor_reddit_comments` (team-internal, not published).
+- Raw files: `~/work/collegedoor-data/reddit/`, copied to the bucket at `from-box/collegedoor/reddit/`.
+- Cost of the first grid (48 searches, 8,028 unique posts): USD 0.065 of the USD 5 monthly free credit.
 
 Subreddit sizes (Arctic Shift `/api/subreddits/search`, about Nov 2026):
 
