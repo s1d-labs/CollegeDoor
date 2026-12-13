@@ -235,7 +235,47 @@ def do_gujarat_frc(hub, s, p):
     yield from parse.gujarat_frc(r.text)
 
 
-KINDS = {"fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+# --- Placement figures outside NIRF
+WBJEEB = "https://wbjeeb.in/participating-institutions/"
+
+
+def do_wbjeeb(hub, s, p):
+    """One 'Institute profile at a glance' PDF per institute, linked from the participating-institutions page."""
+    page = get(hub, s, WBJEEB).text
+    for url in sorted(set(re.findall(r'href="(https://wbjeeb\.in/assets/ALPG/[^"]+\.pdf)"', page))):
+        if STOP.is_set() or time.time() > DEADLINE:
+            raise Skip("time up inside an item")
+        rid = "wbjeeb/" + url.split("/ALPG/", 1)[1][:-4]
+        pause(hub)
+        r = timed_get(hub, s, url, timeout=90)
+        if r is None or r.status_code != 200 or not r.content.startswith(b"%PDF"):
+            hub.failure("wbjeeb-pdf", rid, f"pdf not loaded: {getattr(r, 'status_code', None)}", url=url)
+            continue
+        [up] = hub.upload_many([(rid + ".pdf", r.content, "application/pdf")])
+        d = {"kind": "wbjeeb-profile", "source_url": url, "pdf": {"key": up.get("key"), "bytes": len(r.content), "sha256": up.get("sha256")},
+             "last_modified": r.headers.get("Last-Modified")}
+        try:
+            text = pdf_text(r.content)
+            d.update(parse.wbjeeb_profile(text) if text.strip() else {"pdf_no_text": True})   # a scanned PDF needs OCR
+        except Exception as e:
+            d["pdf_error"] = f"{type(e).__name__}: {e}"[:200]
+        yield rid, d
+
+
+def do_makaut_placement(hub, s, p):
+    """MAKAUT's yearly campus list (placement_YY.pdf). Kept as counts per course and company; student names are dropped."""
+    url = f"https://makautwb.ac.in/placement/placement_{p['year'] % 100:02d}.pdf"
+    r = timed_get(hub, s, url, timeout=90)
+    if r is not None and r.status_code == 404:
+        return   # no file for that year under this name
+    if r is None or r.status_code != 200 or not r.content.startswith(b"%PDF"):
+        raise Skip(f"HTTP {getattr(r, 'status_code', 'no answer')} {url}")
+    [up] = hub.upload_many([(f"makaut/placement_{p['year']}.pdf", r.content, "application/pdf")])
+    d = parse.makaut_placement(pdf_text(r.content), p["year"])
+    yield f"makaut/{p['year']}", {**d, "source_url": url, "aishe_code": "U-0592", "pdf": {"key": up.get("key"), "sha256": up.get("sha256")}}
+
+
+KINDS = {"wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

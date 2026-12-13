@@ -110,6 +110,17 @@ PROJECTS += [
     },
 ]
 
+# Placement figures that NIRF does not cover: WBJEEB institute profiles (West Bengal) and MAKAUT's own yearly list.
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-placements", "title": "Placement figures from state boards and universities (WBJEEB, MAKAUT)",
+        "target": "wbjeeb.in", "proxy": "IN", "probe": None,
+        "unit_label": "source file", "record_label": "placement record",
+        "items": [{"key": "wbjeeb-profiles", "payload": {"kind": "wbjeeb", "expected": 133}}]
+                 + [{"key": f"makaut-20{y}", "payload": {"kind": "makaut-placement", "year": 2000 + y, "expected": 1}} for y in range(19, 27)],
+    },
+]
+
 PROBES = [
     {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
     {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},
@@ -134,6 +145,7 @@ import datetime as _dt
 _MONTH = _dt.date.today().strftime("%Y-%m")
 _REFRESH = {f"{FAMILY}-aishe": lambda k: k.startswith("list-"), f"{FAMILY}-nmc": lambda k: True,
             f"{FAMILY}-naac": lambda k: True, f"{FAMILY}-ugc": lambda k: True, f"{FAMILY}-fees-gj": lambda k: True,
+            f"{FAMILY}-placements": lambda k: k == "wbjeeb-profiles",
             f"{FAMILY}-fees-mh": lambda k: k == "institutes", f"{FAMILY}-aicte": lambda k: k in ("2025-2026", "2026-2027")}
 if _MONTH > "2026-12":
     for _p in PROJECTS:

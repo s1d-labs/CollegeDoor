@@ -269,3 +269,83 @@ def gujarat_frc(text):
         out.append((f"{block}/{r['Id']}", {"kind": "gujarat-frc-fee", "block": block, "fees_rs": fees,
                                            **{k: v for k, v in r.items() if k not in years}}))
     return out
+
+
+def money_rs(text):
+    """'7.0 lakhs p. a' -> 700000, '32 LPA (Company-..)' -> 3200000, '₹ 1345000' -> 1345000. None when unclear (foreign money, NA)."""
+    t = (text or "").replace(",", "")
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(lakh|lac|lpa|l\.p\.a|l\b)", t, re.I)
+    if m:
+        return round(float(m.group(1)) * 100000)
+    m = re.search(r"(?:₹|rs\.?|inr)?\s*(\d{5,8})(?!\d)", t, re.I)
+    if m and not re.search(r"dirham|usd|\$|€|£", t, re.I):
+        return int(m.group(1))
+    return None
+
+
+def wbjeeb_profile(text):
+    """WBJEEB 'Institute profile at a glance' PDF (as text): branches with intake, fees per semester, placement per year.
+    The institute supplies the data; WBJEEB does not verify it. The admission contact person is not kept."""
+    lines = text.splitlines()
+    d = {"kind": "wbjeeb-profile", "name": None, "website": None, "university": None, "branches": [], "fees_sem_rs": [], "placement": []}
+    for i, l in enumerate(lines):
+        if re.search(r"Basic detail", l):
+            d["name"] = next((x.strip() for x in lines[i + 1:i + 4] if x.strip()), None)
+        m = re.match(r"\s*Website\s{2,}(\S+)", l)
+        if m:
+            d["website"] = m.group(1)
+        m = re.match(r"\s*Institute under\s{2,}(.+)", l)
+        if m:
+            d["university"] = m.group(1).strip(" ,")
+    sec = lambda start, stop: re.search(rf"{start}(.*?)(?:{stop})", text, re.S | re.I)
+    s = sec(r"Academic detail", r"\n\s*\d\.\s+\w+[^\n]*:")
+    for m in re.finditer(r"^\s*\d+\.\s+(.+?)\s{2,}(\d+)\s+(\d+)?", s.group(1) if s else "", re.M):
+        d["branches"].append({"branch": m.group(1).strip(), "intake": int(m.group(2)), "faculty": int(m.group(3)) if m.group(3) else None})
+    s = sec(r"Fees structure", r"Placement record")
+    if s:
+        nums = [n for row in s.group(1).splitlines() if not re.search(r"sem|year", row, re.I)
+                for n in re.findall(r"\d[\d,]{2,}", row)]
+        d["fees_sem_rs"] = [int(n.replace(",", "")) for n in nums]
+    s = sec(r"Placement record:?", r"\n\s*\d\.\s+Highlights|\Z")
+    if s:
+        d["placement_note"] = s.group(1).splitlines()[0].strip() or None
+        for row in s.group(1).splitlines():
+            m = re.match(r"\s*((?:19|20)\d\d(?:\s*-\s*\d{2,4})?)\s{2,}(.+)", row)
+            if not m:
+                continue
+            cells = re.split(r"\s{2,}", m.group(2).strip())
+            pct = re.match(r"(\d+(?:\.\d+)?)\s*%?$", cells[0]) if cells else None
+            rest = cells[1:] if pct else cells
+            if len(rest) == 1 and re.search(r"\d", rest[0]):   # two values with one space between them
+                rest = re.split(r"(?<=[^\d.,\s])\s+(?=(?:₹|Rs\.?|INR)?\s*\d)", rest[0], maxsplit=1)
+            d["placement"].append({"year": m.group(1).replace(" ", ""), "placed_pct": float(pct.group(1)) if pct else None,
+                                   "max_ctc_text": rest[0] if len(rest) > 0 else None, "max_ctc_rs": money_rs(rest[0]) if rest else None,
+                                   "avg_ctc_text": rest[1] if len(rest) > 1 else None, "avg_ctc_rs": money_rs(rest[1]) if len(rest) > 1 else None})
+    return d
+
+
+def makaut_placement(text, year):
+    """MAKAUT campus placement list (one row per student). Only counts per course and per company are kept, never names.
+    A cell that wraps puts its first lines above the numbered row, so the columns are read by their position."""
+    rows, pending, cols = [], [], None
+    for line in text.splitlines():
+        m = re.match(r"\s*\d+\s{2,}\S.*?\s{2,}(\S.*?)\s{2,}(\S.*)$", line)
+        if m:
+            cols = cols or (m.start(1), m.start(2))
+            cut = lambda l: (l[cols[0] - 2:cols[1] - 2].strip(), l[cols[1] - 2:].strip())
+            course = " ".join([cut(x)[0] for x in pending] + [m.group(1).strip()]).strip()
+            comp = " ".join([cut(x)[1] for x in pending] + [m.group(2).strip()]).strip()
+            rows.append((re.sub(r"\s+", " ", course), re.sub(r"\s+", " ", comp)))
+            pending = []
+        elif line.strip() and not re.search(r"Placement Details|Student Name|Name of the|^\s*company\s*$", line, re.I):
+            pending.append(line)
+        else:
+            pending = [] if not line.strip() else pending
+    courses, companies = {}, {}
+    for course, comp in rows:
+        courses[course] = courses.get(course, 0) + 1
+        for c in re.split(r"\s*\d\)\s*", comp):
+            c = c.strip(" ,")
+            if c:
+                companies[c] = companies.get(c, 0) + 1
+    return {"kind": "makaut-placement", "year": year, "students_placed": len(rows), "by_course": courses, "by_company": companies}
