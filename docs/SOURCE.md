@@ -40,6 +40,15 @@ Arctic Shift notes:
 - Privacy: keep only the text, date, score, subreddit and permalink. Drop `author`, `author_fullname`, `author_flair_*` and
   `profile_img` when the record is parsed.
 
+State on 2026-12-13, 13:30 IST: every Arctic Shift call from the box answers 422 "Timeout. Maybe slow down a bit", also
+small queries after an hour without calls. No Reddit data is collected.
+
+Open route that needs a decision: the per-subreddit dump "top 40k subreddits" (academictorrents.com/details/
+56aa49f9653ba545f48df2e33679f014d2829c10, one comments file and one submissions file for each subreddit, Pushshift data to
+2023-03, then u/raiderbdev). It is only available over BitTorrent. The box shares the team's public IP, so a torrent client
+there is a choice for the owner. If yes: fetch only the files of the subreddits below, drop all `author*` fields when the file
+is read, and keep the result in the bucket (not in `ws_trideep`, which the whole team reads).
+
 Subreddit sizes (Arctic Shift `/api/subreddits/search`, about Nov 2026):
 
 | Subreddit | Posts | Comments |
