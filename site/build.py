@@ -352,10 +352,17 @@ def build(exp, out):
     for c in fees:
         fees[c].sort(key=lambda f: (f["src"], f.get("year") or "", f.get("course") or ""), reverse=True)
     print(f"fees: {sum(1 for v in fra_code.values() if v)} of {len(fra_code)} FRA institutes, {sum(1 for v in gj_code.values() if v)} of {len(gj_code)} FRC institutes matched; {len(fees)} colleges with fees")
-    site_fee = {}   # fee pages found on the college website (college-site crawl)
+    # fee pages found on the college website (college-site crawl: one item per distinct site, joined to every college with it)
+    site_root = lambda w: re.sub(r"(?i)^https?://(www\.)?", "", w or "").rstrip("/").lower()
+    by_site = collections.defaultdict(list)
+    for c, col in colleges.items():
+        if col["web"]:
+            by_site[site_root(col["web"])].append(c)
+    site_fee = {}
     for k, d in rows(exp / "sites.tsv"):
         if d.get("kind") == "college-site" and (d.get("links") or {}).get("fee"):
-            site_fee[d["aishe_code"]] = [{"url": l["url"], "text": l.get("text") or ""} for l in d["links"]["fee"][:8]]
+            for c in by_site.get(site_root(d.get("url")), [d["aishe_code"]]):
+                site_fee[c] = [{"url": l["url"], "text": l.get("text") or ""} for l in d["links"]["fee"][:8]]
 
     # Other colleges in the same district: accredited and ranked ones first.
     by_district = collections.defaultdict(list)

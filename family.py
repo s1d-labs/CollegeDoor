@@ -124,7 +124,8 @@ PROJECTS += [
 ]
 
 # College websites: NAAC reports (SSR, AQAR) and NIRF data PDFs that colleges post, plus their placement and fee page links.
-# One item per NAAC-accredited college that has a website in AISHE (data/college-sites.tsv: aishe code, website).
+# One item per distinct website in AISHE (data/college-sites.tsv: aishe code, website; colleges that share a site get one item,
+# and site/build.py joins the result to every college with that site). Pilot of 5 passed on 2026-12-13; all seeded.
 SITES = [line.split("\t") for line in (HERE / "data" / "college-sites.tsv").read_text().splitlines()]
 PROJECTS += [
     {
@@ -148,7 +149,6 @@ PILOT = {   # AISHE pilot (lists + 2 programme batches) passed on 2026-12-13: al
          f"{FAMILY}-aicte": lambda i: not i["key"].startswith("courses-") or i["key"] in ("courses-2025-2026-000", "courses-2025-2026-001"),
          # fees-mh pilot (2 batches of 2024-25) passed on 2026-12-13: the three latest years are seeded, older years later
          f"{FAMILY}-fees-mh": lambda i: i["key"] == "institutes" or i["key"][:7] in ("2026-27", "2025-26", "2024-25"),
-         f"{FAMILY}-sites": lambda i: i["key"] in ("C-6202", "C-1000", "C-10004", "C-13865", "U-0592"),
          }   # NIRF and JoSAA pilots (2025) passed on 2026-12-13: all years seeded
 for _p in PROJECTS:
     if _p["name"] in PILOT:
