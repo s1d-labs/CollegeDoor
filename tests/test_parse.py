@@ -54,3 +54,31 @@ def test_josaa():
     d = rows[0][1]
     assert d["institute"] == "Indian Institute of Technology Bhubaneswar" and d["opening_rank"] == "10922"
     assert rows[0][0] == parse.josaa(page("josaa-2025-r6.html"), 2025, 6)[0][0]
+
+
+def test_naac():
+    rows = parse.naac((PAGES / "naac-valid.xlsx").read_bytes(), "https://naac.gov.in/x.xlsx")
+    rid, d = rows[0]
+    assert rid == "APUNGN10054/U-0034" and d["aishe_code"] == "U-0034" and d["Current Grade"] == "A+"
+    assert {d["kind"] for _, d in rows} == {"naac-universities", "naac-colleges", "naac-transition-autonomous-colleges"}
+    assert len(rows) == 6 and len({r for r, _ in rows}) == 6
+
+
+def test_ugc():
+    [(rid, d), _] = parse.ugc_universities(page("ugc-universities.json"))
+    assert rid == "university/1237" and d["status"] == "2(f)" and "user_password" not in d
+    rows = parse.ugc_colleges(page("ugc-colleges.html"))
+    assert len(rows) == 3 and rows[0][1]["District"] == "Palghar" and rows[0][1]["Status"] == "2(f)"
+    assert rows[0][0] == parse.ugc_colleges(page("ugc-colleges.html"))[0][0]
+
+
+def test_aicte():
+    rows = parse.aicte_institutes(page("aicte-2025-2026.json"), "2025-2026")
+    rid, d = rows[0]
+    assert rid == "2025-2026/1-44639430272" and d["district"] == "NASHIK" and d["institution_type"] == "Private-Self Financing"
+
+
+def test_aishe_programs_no_survey():
+    text = '{"message":"No records match the given criteria, as the institute has not yet participated in any DCF survey.","status":417,"data":"uri=/x"}'
+    [(rid, d)] = parse.aishe_programs(text, "C-2")
+    assert rid == "C-2/programs" and d["n_programs"] == 0 and "DCF survey" in d["message"]

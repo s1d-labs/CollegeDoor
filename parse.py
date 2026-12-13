@@ -15,8 +15,12 @@ def aishe_list(text, list_name):
 
 def aishe_programs(text, code):
     """Programmes of one AISHE institution: one record per institution (empty list = the institution reports none)."""
-    rows = json.loads(text).get("data") or []
-    return [(f"{code}/programs", {"kind": "aishe-programs", "aishe_code": code, "n_programs": len(rows), "programs": rows})]
+    d = json.loads(text)
+    rows = d.get("data") if isinstance(d.get("data"), list) else []
+    rec = {"kind": "aishe-programs", "aishe_code": code, "n_programs": len(rows), "programs": rows}
+    if d.get("status") == 417:   # the institution has not taken part in the AISHE survey (DCF)
+        rec["message"] = d.get("message")
+    return [(f"{code}/programs", rec)]
 
 
 def nmc(text, kind):
@@ -136,3 +140,62 @@ def josaa(text, year, round_no):
                                 "quota": quota, "seat_type": seat, "gender": gender,
                                 "opening_rank": opening, "closing_rank": closing}))
     return out
+
+
+def naac(xlsx_bytes, source_url):
+    """NAAC list of institutions with a valid accreditation (xlsx, one sheet per kind). Id = NAAC Track-Id."""
+    import io
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx_bytes), read_only=True)
+    out = []
+    for ws in wb.worksheets:
+        rows = ws.iter_rows(values_only=True)
+        head = [str(h or "").strip() for h in next(rows, [])]
+        kind = "naac-" + re.sub(r"[^a-z]+", "-", ws.title.lower()).strip("-")
+        for r in rows:
+            d = {h: (v.date().isoformat() if hasattr(v, "date") else v) for h, v in zip(head, r) if h}
+            name = d.get("HEI Name")
+            if not name:
+                continue
+            # NAAC reuses some Track-Ids for different colleges: the AISHE id makes them unique
+            rid = (f"{d['Track-Id']}/{d.get('Aishe-Id') or ''}" if d.get("Track-Id")
+                   else f"{kind}/" + hashlib.sha1(" ".join(str(name).split()).encode()).hexdigest()[:16])
+            out.append((rid, {"kind": kind, "aishe_code": d.get("Aishe-Id"), "source_url": source_url, **d}))
+    return out
+
+
+_UGC_DROP = re.compile(r"^(user_|created_|updated_|import_remarks)")
+
+
+def ugc_universities(text):
+    """UGC list of universities (JSON). Account and audit fields are dropped (they are empty, and are not public records)."""
+    return [(f"university/{r['ID']}", {"kind": "ugc-university", **{k: v for k, v in r.items() if not _UGC_DROP.match(k)}})
+            for r in json.loads(text).get("List") or []]
+
+
+def ugc_colleges(text):
+    """UGC list of colleges under 2(f) / 12B (one HTML table). The site has no id: id = hash of name, university, district, state."""
+    soup = BeautifulSoup(text, "html.parser")
+    table = soup.find("table", id="tbl")
+    head = [" ".join(th.get_text(" ", strip=True).split()) for th in table.find("thead").find_all("th")]
+    out, seen = [], {}
+    for tr in table.find("tbody").find_all("tr", recursive=False):
+        cells = [" ".join(td.get_text(" ", strip=True).split()) for td in tr.find_all("td", recursive=False)]
+        if len(cells) != len(head):
+            continue
+        d = dict(zip(head, cells))
+        key = "|".join(d.get(h, "") for h in ("Name of the college", "Affiliated To University", "District", "State")).lower()
+        h = hashlib.sha1(key.encode()).hexdigest()[:16]
+        seen[h] = seen.get(h, 0) + 1
+        rid = f"college/{h}" + (f"-{seen[h]}" if seen[h] > 1 else "")   # same name twice in one district: list order
+        out.append((rid, {"kind": "ugc-college", **d}))
+    return out
+
+
+AICTE_COLS = ["aicte_id", "name", "address", "district", "institution_type", "women", "minority", "permanent_id"]
+
+
+def aicte_institutes(text, year):
+    """AICTE approved institutes of one academic year (JSON array of arrays)."""
+    return [(f"{year}/{r[0]}", {"kind": "aicte-institute", "year": year, **dict(zip(AICTE_COLS, r)), "extra": r[len(AICTE_COLS):]})
+            for r in json.loads(text) if r and r[0]]
