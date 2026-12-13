@@ -1,0 +1,138 @@
+"""Pure parsers for the collegedoor sources. Each returns a list of (record_id, data). Tested on saved pages in tests/."""
+import hashlib
+import html
+import json
+import re
+
+from bs4 import BeautifulSoup
+
+
+def aishe_list(text, list_name):
+    """AISHE directory list (colleges, universities, standalone): every field the API gives, keyed by AISHE code."""
+    rows = json.loads(text).get("institutionDirectoryDto") or []
+    return [(r["aisheCode"], {"kind": f"aishe-{list_name}", **r}) for r in rows if r.get("aisheCode")]
+
+
+def aishe_programs(text, code):
+    """Programmes of one AISHE institution: one record per institution (empty list = the institution reports none)."""
+    rows = json.loads(text).get("data") or []
+    return [(f"{code}/programs", {"kind": "aishe-programs", "aishe_code": code, "n_programs": len(rows), "programs": rows})]
+
+
+def nmc(text, kind):
+    """NMC lists: `ug` = MBBS seats per college, `pg` = seats per PG course and college."""
+    rows = json.loads(text).get("data") or []
+    key = (lambda r: f"mbbs/{r['college_code']}") if kind == "ug" else (lambda r: f"pg/{r['id']}")
+    return [(key(r), {"kind": f"nmc-{kind}", **r}) for r in rows]
+
+
+def _num(s):
+    s = (s or "").replace(",", "").strip()
+    try:
+        return float(s) if "." in s else int(s)
+    except ValueError:
+        return None
+
+
+def nirf_ranking(text, year, category):
+    """NIRF ranking table: one row per institution with scores, rank and the link to its data PDF (top 100 only)."""
+    soup = BeautifulSoup(text, "html.parser")
+    out = []
+    for table in soup.find_all("table"):
+        body = table.find("tbody", recursive=False)
+        for tr in (body or table).find_all("tr", recursive=False):
+            tds = tr.find_all("td", recursive=False)
+            if len(tds) < 5 or not re.match(r"IR-", tds[0].get_text(strip=True)):
+                continue
+            inst = tds[0].get_text(strip=True)
+            name_td = tds[1]
+            pdf = name_td.find("a", href=re.compile(r"\.pdf$"))
+            params = {}
+            inner = name_td.find("table")
+            if inner:
+                heads = [th.get_text(strip=True) for th in inner.find_all("th")]
+                vals = [_num(td.get_text()) for td in inner.find_all("td")]
+                params = dict(zip(heads, vals))
+            name = "".join(name_td.find_all(string=True, recursive=False)).strip()
+            rest = [td.get_text(strip=True) for td in tds[2:]]
+            rec = {"kind": "nirf-rank", "year": year, "category": category, "institute_id": inst, "name": name,
+                   "aishe_code": _aishe_from_nirf(inst), "pdf_url": pdf["href"] if pdf else None, "scores": params}
+            if len(rest) == 4:   # city, state, score, rank
+                rec.update(city=rest[0], state=rest[1], score=_num(rest[2]), rank=rest[3])
+            else:                # older layouts: keep the cells as given
+                rec["cells"] = rest
+                rec["rank"] = rest[-1] if rest else None
+            out.append((f"{year}/{category}/{inst}", rec))
+    return out
+
+
+def _aishe_from_nirf(inst):
+    """IR-E-U-0456 -> U-0456 (NIRF ids carry the AISHE code for universities, colleges and standalone institutions)."""
+    m = re.match(r"IR-[A-Z]+-([UCS])-(\d+)$", inst)
+    return f"{m.group(1)}-{m.group(2)}" if m else None
+
+
+_YEAR = re.compile(r"^\d{4}-\d{2}$")
+
+
+def nirf_pdf(text):
+    """NIRF institution data PDF (pypdf layout text): sanctioned intake and placement / median salary per programme level."""
+    lines = text.splitlines()
+    out = {"intake": {}, "placement": {}}
+    i, section, level, years = 0, None, None, []
+    while i < len(lines):
+        line = lines[i].strip()
+        if line.startswith("Sanctioned (Approved) Intake"):
+            section = "intake"
+        elif line.startswith("Total Actual Student Strength") or line.startswith("Ph.D Student Details"):
+            section = None
+        elif re.match(r"^(UG|PG|PG-Integrated)\s*\[.*\]\s*:\s*Placement", line):
+            section, level = "placement", line.split(":")[0].strip()
+            out["placement"][level] = []
+        elif section == "intake" and line.startswith("Academic Year"):
+            years = re.split(r"\s{2,}", line)[1:]
+        elif section == "intake" and re.match(r"^(UG|PG)", line):
+            cells = re.split(r"\s{2,}", line)
+            if len(cells) >= 2:
+                out["intake"][cells[0]] = dict(zip(years, [_num(c) for c in cells[1:]]))
+        elif section == "placement" and _YEAR.match(line[:7]):
+            row = _placement_row(re.split(r"\s{2,}", line))
+            if row:
+                out["placement"][level].append(row)
+        i += 1
+    return out
+
+
+def _placement_row(cells):
+    """[ay, intake, admitted, (ay, lateral,) ay, graduating, placed, median(words..., higher_studies]"""
+    med_i = next((k for k, c in enumerate(cells) if re.match(r"^\d+\s*\(", c) or (k > 3 and "(" in c)), None)
+    if med_i is None:   # no words after the salary: the median is the cell before the last one
+        med_i = len(cells) - 2
+    head, med = cells[:med_i], cells[med_i]
+    tail = cells[med_i + 1:]
+    nums = [c for c in head if not _YEAR.match(c)]
+    yrs = [c for c in head if _YEAR.match(c)]
+    if len(nums) < 4 or not yrs:
+        return None
+    lateral = _num(nums[2]) if len(nums) == 5 else None
+    return {"admission_year": yrs[0], "graduation_year": yrs[-1], "intake": _num(nums[0]), "admitted": _num(nums[1]),
+            "lateral": lateral, "graduating": _num(nums[-2]), "placed": _num(nums[-1]),
+            "median_salary": _num(re.match(r"^[\d,.]*", med).group(0)) if med else None,
+            "median_salary_text": med, "higher_studies": _num(tail[-1]) if tail else None}
+
+
+def josaa(text, year, round_no):
+    """JoSAA opening / closing ranks of one year and round. Id = the row's own key columns (unique per round)."""
+    soup = BeautifulSoup(text, "html.parser")
+    out = []
+    for tr in soup.find_all("tr"):
+        cells = [" ".join(html.unescape(td.get_text(" ", strip=True)).split()) for td in tr.find_all("td", recursive=False)]
+        if len(cells) != 7 or not cells[0]:
+            continue
+        inst, prog, quota, seat, gender, opening, closing = cells
+        key = "|".join([inst, prog, quota, seat, gender])
+        rid = f"{year}/r{round_no}/" + hashlib.sha1(key.encode()).hexdigest()[:16]
+        out.append((rid, {"kind": "josaa-orcr", "year": year, "round": round_no, "institute": inst, "program": prog,
+                                "quota": quota, "seat_type": seat, "gender": gender,
+                                "opening_rank": opening, "closing_rank": closing}))
+    return out

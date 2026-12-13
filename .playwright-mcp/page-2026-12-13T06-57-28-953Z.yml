@@ -1,0 +1,169 @@
+- generic [active] [ref=f4e1]:
+  - generic [ref=f4e2]:
+    - generic [ref=f4e3]:
+      - link "भारत सरकार | Government of India" [ref=f4e10] [cursor=pointer]:
+        - /url: https://www.india.gov.in/
+      - generic [ref=f4e11]:
+        - link "Home" [ref=f4e12] [cursor=pointer]:
+          - /url: https://nmc.org.in
+          - text: ⌂
+        - link "IT Help Desk" [ref=f4e14] [cursor=pointer]:
+          - /url: https://application.nmc.org.in/nmc-helpdesk/raise-ticket
+        - generic "Translate this page!" [ref=f4e17]:
+          - combobox "Language Translator" [ref=f4e18] [cursor=pointer]
+        - link "Employee Corner" [ref=f4e24] [cursor=pointer]:
+          - /url: https://employee.nmc.org.in/ActivitiWebClient/login
+        - button "A-" [ref=f4e26] [cursor=pointer]
+        - button "A" [ref=f4e27] [cursor=pointer]
+        - button "A+" [ref=f4e28] [cursor=pointer]
+    - banner [ref=f4e29]:
+      - generic [ref=f4e31]:
+        - img "Government of India Emblem" [ref=f4e33]
+        - link "National Medical Commission राष्ट्रीय आयुर्विज्ञान आयोग NATIONAL MEDICAL COMMISSION A statutory body under the Ministry of Health & Family Welfare" [ref=f4e35] [cursor=pointer]:
+          - /url: https://nmc.org.in
+          - img "National Medical Commission" [ref=f4e36]
+          - strong [ref=f4e37]:
+            - text: राष्ट्रीय आयुर्विज्ञान आयोग
+            - generic [ref=f4e38]: NATIONAL MEDICAL COMMISSION
+            - text: A statutory body under the Ministry of Health & Family Welfare
+      - generic [ref=f4e39]:
+        - link "International Day of Yoga" [ref=f4e41] [cursor=pointer]:
+          - /url: "#"
+          - img "International Day of Yoga" [ref=f4e42]
+        - link "WFME" [ref=f4e45] [cursor=pointer]:
+          - /url: https://nmc.org.in/storage/new/WFMECertificateofRecognitionStatus.pdf
+          - img "WFME" [ref=f4e46]
+        - link "WDMS" [ref=f4e49] [cursor=pointer]:
+          - /url: https://search.wdoms.org/?_gl=1*1nx11tv*_ga*MTMwMjI3NTE2My4xNzY4OTA4MjE0*_ga_R5BJZG5EYE*czE3Njg5MDgyMTQkbzEkZzAkdDE3Njg5MDgyMTQkajYwJGwwJGgw
+          - generic [ref=f4e51]: World DirectoryMedical Schools
+    - generic [ref=f4e52]:
+      - link "Home" [ref=f4e53] [cursor=pointer]:
+        - /url: https://nmc.org.in
+        - generic [aria-hidden] [ref=f4e54]: ⌂
+        - text: Home
+      - generic [ref=f4e55]: "|"
+      - link "Meetings" [ref=f4e56] [cursor=pointer]:
+        - /url: https://nmc.org.in/meetings
+      - generic [ref=f4e57]: "|"
+      - link "Feedback/Suggestion" [ref=f4e58] [cursor=pointer]:
+        - /url: https://nmc.org.in/feedback
+    - navigation [ref=f4e59]:
+      - list [ref=f4e61]:
+        - listitem [ref=f4e62]:
+          - link "About NMC ▾" [ref=f4e63] [cursor=pointer]:
+            - /url: /page/about-nmc
+        - listitem [ref=f4e64]:
+          - link "NMC Act ▾" [ref=f4e65] [cursor=pointer]:
+            - /url: "#"
+        - listitem [ref=f4e66]:
+          - link "Rules and Regulation ▾" [ref=f4e67] [cursor=pointer]:
+            - /url: /page/rules-regulations-rules-regulations-of-erstwhile-mci-indian-medical-council-rules-1957
+        - listitem [ref=f4e68]:
+          - link "Information Desk ▾" [ref=f4e69] [cursor=pointer]:
+            - /url: "#"
+        - listitem [ref=f4e70]:
+          - link "Media Room ▾" [ref=f4e71] [cursor=pointer]:
+            - /url: https://nmcsite.php-staging.com/#
+        - listitem [ref=f4e72]:
+          - link "E-GAZETTE ▾" [ref=f4e73] [cursor=pointer]:
+            - /url: "#"
+        - listitem [ref=f4e74]:
+          - link "Photo Gallery ▾" [ref=f4e75] [cursor=pointer]:
+            - /url: /page/photo-gallery
+        - listitem [ref=f4e76]:
+          - link "RTI ▾" [ref=f4e77] [cursor=pointer]:
+            - /url: "#"
+        - listitem [ref=f4e78]:
+          - link "Employees Corner ▾" [ref=f4e79] [cursor=pointer]:
+            - /url: "#"
+        - listitem [ref=f4e80]:
+          - link "Publications ▾" [ref=f4e81] [cursor=pointer]:
+            - /url: /page/publications
+        - listitem [ref=f4e82]:
+          - link "Annual Declaration Form ▾" [ref=f4e83] [cursor=pointer]:
+            - /url: "#"
+    - navigation "Breadcrumb" [ref=f4e86]:
+      - link "⌂ Home" [ref=f4e87] [cursor=pointer]:
+        - /url: https://nmc.org.in
+        - generic [ref=f4e88]: ⌂
+        - text: Home
+      - generic [ref=f4e89]: ❯
+      - link "Information Desk" [ref=f4e90] [cursor=pointer]:
+        - /url: https://nmc.org.in/information-desk
+      - generic [ref=f4e91]: ❯
+      - link "For Students to Study in India" [ref=f4e92] [cursor=pointer]:
+        - /url: "#"
+      - generic [ref=f4e93]: ❯
+      - generic [ref=f4e94]: List of College Teaching PG Courses
+    - main [ref=f4e98]:
+      - generic [ref=f4e99]:
+        - heading "List of College Teaching PG Courses" [level=2] [ref=f4e100]
+        - button "Go Back" [ref=f4e102] [cursor=pointer]
+        - paragraph [ref=f4e105]: Loading course data...
+    - generic [ref=f4e106]:
+      - generic [ref=f4e107]: 🔗 Related Links
+      - generic [ref=f4e111]:
+        - button "Previous" [ref=f4e112] [cursor=pointer]: ←
+        - generic [ref=f4e114]:
+          - link [ref=f4e115] [cursor=pointer]:
+            - /url: http://india.gov.in/
+            - img "India Portal" [ref=f4e116]
+          - link [ref=f4e117] [cursor=pointer]:
+            - /url: https://mygov.in/
+            - img "MyGov" [ref=f4e118]
+          - link [ref=f4e119] [cursor=pointer]:
+            - /url: https://pmnrf.gov.in/
+            - img "PMNRF" [ref=f4e120]
+          - link [ref=f4e121] [cursor=pointer]:
+            - /url: http://www.digitalindia.gov.in/
+            - img "Digital India" [ref=f4e122]
+          - link [ref=f4e123] [cursor=pointer]:
+            - /url: http://www.makeinindia.com/home
+            - img "Make in India" [ref=f4e124]
+          - link [ref=f4e125] [cursor=pointer]:
+            - /url: https://data.gov.in
+            - img "Data Gov" [ref=f4e126]
+          - link [ref=f4e127] [cursor=pointer]:
+            - /url: http://india.gov.in/
+            - img "India Portal" [ref=f4e128]
+          - link [ref=f4e129] [cursor=pointer]:
+            - /url: https://mygov.in/
+            - img "MyGov" [ref=f4e130]
+          - link [ref=f4e131] [cursor=pointer]:
+            - /url: https://pmnrf.gov.in/
+            - img "PMNRF" [ref=f4e132]
+          - link [ref=f4e133] [cursor=pointer]:
+            - /url: http://www.digitalindia.gov.in/
+            - img "Digital India" [ref=f4e134]
+          - link [ref=f4e135] [cursor=pointer]:
+            - /url: http://www.makeinindia.com/home
+            - img "Make in India" [ref=f4e136]
+          - link [ref=f4e137] [cursor=pointer]:
+            - /url: https://data.gov.in
+            - img "Data Gov" [ref=f4e138]
+        - button "Next" [ref=f4e139] [cursor=pointer]: →
+  - contentinfo [ref=f4e140]:
+    - generic [ref=f4e141]:
+      - link "Related Links" [ref=f4e142] [cursor=pointer]:
+        - /url: https://nmc.org.in/page/related-links
+      - link "Grievances" [ref=f4e143] [cursor=pointer]:
+        - /url: https://nmc.org.in/page/grievances
+      - link "FAQ" [ref=f4e144] [cursor=pointer]:
+        - /url: https://nmc.org.in/page/faq
+      - link "Contact Us" [ref=f4e145] [cursor=pointer]:
+        - /url: https://nmc.org.in/page/contact-us
+    - generic [ref=f4e146]:
+      - generic [ref=f4e147]:
+        - text: © 2020–2026
+        - strong [ref=f4e148]: National Medical Commission
+        - text: . All Rights Reserved.
+      - link "𝕏 Follow @NMC_bharat" [ref=f4e149] [cursor=pointer]:
+        - /url: https://twitter.com/NMC_bharat
+        - generic [ref=f4e150]: 𝕏
+        - text: Follow @NMC_bharat
+      - generic [ref=f4e151]:
+        - link "Disclaimer" [ref=f4e152] [cursor=pointer]:
+          - /url: https://nmc.org.in/page/disclaimer
+        - generic [ref=f4e153]: "|"
+        - link "Terms of Use" [ref=f4e154] [cursor=pointer]:
+          - /url: https://nmc.org.in/page/terms-of-use

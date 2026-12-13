@@ -1,27 +1,66 @@
-"""What this family scrapes. Change this file first.
+"""collegedoor: Indian colleges and universities from public government sources. See README.md and docs/SOURCE.md.
 
-FAMILY must equal the repo name (s1d-labs/<FAMILY>) and the family the hub owner added on scrape.s1d.me/runners.
-Each project is one queue of work on one site; `target` is the host it hits (the hub caps workers per target).
+One project per site. Every project runs the `crawl` task; `payload.kind` picks the fetcher in crawl.py.
+Speed for new projects (lab rule 4): max_workers 2, threads 1, delay_ms 2000.
 """
 import json
 from pathlib import Path
 
-FAMILY = json.loads((Path(__file__).parent / "scrape.json").read_text())["family"]
+HERE = Path(__file__).parent
+FAMILY = json.loads((HERE / "scrape.json").read_text())["family"]
+SLOW = {"max_workers": 2, "threads": 1, "delay_ms": 2000}
+
+AISHE_CODES = (HERE / "data" / "aishe-codes.txt").read_text().split()
+BATCH = 250   # programme calls per item: about 10 minutes at 2 s each
+
+NIRF_CATEGORIES = {   # from https://www.nirfindia.org/Rankings/<year>/Ranking.html
+    2021: "Architecture College Dental Engineering Law Management Medical Overall Pharmacy Research University",
+    2022: "Architecture College Dental Engineering Law Management Medical Overall Pharmacy Research University",
+    2023: "Agriculture Architecture College Dental Engineering Innovation Law Management Medical Overall Pharmacy Research University",
+    2024: "Agriculture Architecture College Dental Engineering Innovation Law Management Medical OPENUNIVERSITY Overall Pharmacy "
+          "Research SKILLUNIVERSITY STATEPUBLICUNIVERSITY University",
+    2025: "Agriculture Architecture College Dental Engineering Innovation Law Management Medical OPENUNIVERSITY Overall Pharmacy "
+          "Research SDGInstitutions SKILLUNIVERSITY STATEPUBLICUNIVERSITY University",
+}
 
 PROJECTS = [
     {
-        "name": f"{FAMILY}-books",              # project names: 2-64 chars of a-z 0-9 - _, start them with the family name
-        "title": "Books to Scrape catalogue",
-        "task": "crawl",                         # a task from scrape.json
-        "target": "books.toscrape.com",
-        "env": {"SITE": "https://books.toscrape.com"},
-        "probe": f"{FAMILY}:books.toscrape.com",
-        "unit_label": "page", "record_label": "book",
-        # the queue: one item per catalogue page; `expected` (records per item) gives progress and ETAs on the dashboard
-        "items": [{"key": f"page-{n}", "payload": {"url": f"https://books.toscrape.com/catalogue/page-{n}.html", "expected": 20}}
-                  for n in range(1, 51)],
+        "name": f"{FAMILY}-aishe", "title": "AISHE directory: colleges, universities, standalone institutions and their programmes",
+        "target": "pdf.aishe.nic.in", "proxy": "IN", "probe": f"{FAMILY}:aishe",
+        "unit_label": "list or batch", "record_label": "institution",
+        "items": [{"key": f"list-{n}", "payload": {"kind": "aishe-list", "list": n, "expected": e}}
+                  for n, e in [("colleges", 54560), ("universities", 1441), ("standalone", 17135)]]
+        + [{"key": f"programs-{i // BATCH:04d}", "payload": {"kind": "aishe-programs", "codes": AISHE_CODES[i:i + BATCH],
+                                                            "expected": len(AISHE_CODES[i:i + BATCH])}}
+           for i in range(0, len(AISHE_CODES), BATCH)],
+    },
+    {
+        "name": f"{FAMILY}-nmc", "title": "NMC medical colleges: MBBS and PG seats",
+        "target": "nmc.org.in", "proxy": "", "probe": f"{FAMILY}:nmc",
+        "unit_label": "page", "record_label": "college course",
+        "items": [{"key": "ug-1", "payload": {"kind": "nmc", "list": "ug", "page": 1, "per_page": 1000, "expected": 839}}]
+        + [{"key": f"pg-{n}", "payload": {"kind": "nmc", "list": "pg", "page": n, "per_page": 2000, "expected": 2000}}
+           for n in range(1, 7)],
+    },
+    {
+        "name": f"{FAMILY}-nirf", "title": "NIRF rankings with each institution's data (placements, median salary, intake)",
+        "target": "www.nirfindia.org", "proxy": "", "probe": None,   # nirfindia.org answers 403 to short User-Agents; a probe could hold the work
+        "unit_label": "ranking page", "record_label": "ranked institution",
+        "items": [{"key": f"{y}-{c}", "payload": {"kind": "nirf", "year": y, "category": c, "expected": 100}}
+                  for y in sorted(NIRF_CATEGORIES, reverse=True) for c in NIRF_CATEGORIES[y].split()],
+    },
+    {
+        "name": f"{FAMILY}-josaa", "title": "JoSAA opening and closing ranks per year and round",
+        "target": "josaa.admissions.nic.in", "proxy": "IN", "probe": f"{FAMILY}:josaa",
+        "unit_label": "round", "record_label": "rank row",
+        # a round that the year does not have ends as done with 0 records
+        "items": [{"key": f"{y}-r{r}", "payload": {"kind": "josaa", "year": y, "round": r, "expected": 11000}}
+                  for y in range(2025, 2015, -1) for r in range(1, 8)],
     },
 ]
 
-# health checks the hub runs every minute; work for a project holds while its probe fails
-PROBES = [{"name": f"{FAMILY}:books.toscrape.com", "url": "https://books.toscrape.com/", "expect": "All products"}]
+PROBES = [
+    {"name": f"{FAMILY}:aishe", "url": "https://aishe.gov.in/", "expect": "AISHE"},   # the API host omits its intermediate cert
+    {"name": f"{FAMILY}:nmc", "url": "https://nmc.org.in/", "expect": "National Medical Commission"},
+    {"name": f"{FAMILY}:josaa", "url": "https://josaa.nic.in/", "expect": "JoSAA"},
+]

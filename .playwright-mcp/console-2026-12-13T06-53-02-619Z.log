@@ -1,0 +1,12 @@
+[      15ms] [ERROR] Error with Permissions-Policy header: Parse of permissions policy failed because of errors reported by structured header parser. @ :0
+[      16ms] [ERROR] The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''https://ntfsurvey.nic.in''. It will be ignored. @ https://dashboard.aishe.gov.in/hedirectory/#/hedirectory/universityDetails/U/ALL:0
+[      16ms] [ERROR] The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''https://fonts.googleapis.com''. It will be ignored. @ https://dashboard.aishe.gov.in/hedirectory/#/hedirectory/universityDetails/U/ALL:0
+[      16ms] [ERROR] The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''https://maxcdn.bootstrapcdn.com''. It will be ignored. @ https://dashboard.aishe.gov.in/hedirectory/#/hedirectory/universityDetails/U/ALL:0
+[      16ms] [ERROR] The source list for the Content Security Policy directive 'img-src' contains an invalid source: ''https://www.googletagmanager.com''. It will be ignored. @ https://dashboard.aishe.gov.in/hedirectory/#/hedirectory/universityDetails/U/ALL:0
+[      16ms] [ERROR] The Content-Security-Policy directive 'img-src' contains 'default-src' as a source expression. Did you want to add it as a directive and forget a semicolon? @ https://dashboard.aishe.gov.in/hedirectory/#/hedirectory/universityDetails/U/ALL:0
+[      16ms] [ERROR] The Content-Security-Policy directive 'img-src' contains 'script-src' as a source expression. Did you want to add it as a directive and forget a semicolon? @ https://dashboard.aishe.gov.in/hedirectory/#/hedirectory/universityDetails/U/ALL:0
+[      16ms] [ERROR] The Content-Security-Policy directive name 'data:' contains one or more invalid characters. Only ASCII alphanumeric characters or dashes '-' are allowed in directive names. @ https://dashboard.aishe.gov.in/hedirectory/#/hedirectory/universityDetails/U/ALL:0
+[      42ms] ReferenceError: jQuery is not defined
+    at https://dashboard.aishe.gov.in/hedirectory/assets/js/sb-admin.min.js:7:748
+[      45ms] ReferenceError: jQuery is not defined
+    at https://dashboard.aishe.gov.in/hedirectory/:64:3
