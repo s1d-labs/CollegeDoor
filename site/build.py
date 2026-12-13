@@ -84,6 +84,23 @@ def short_forms(name, initials=True):
     return out
 
 
+_match_cache = {}
+
+
+def match_name(name, codes, colleges):
+    """Institute name from a state source -> one AISHE code in that state, or None. Fuzzy (token sort >= 90), one clear winner."""
+    from rapidfuzz import fuzz, process
+    if not name:
+        return None
+    key = (name, id(codes))
+    if key not in _match_cache:
+        q = re.sub(r"[^a-z0-9 ]+", " ", name.lower().replace("&", " and ").replace("engg.", "engineering"))
+        cand = {c: re.sub(r"[^a-z0-9 ]+", " ", colleges[c]["name"].lower().replace("&", " and ")) for c in codes}
+        hits = process.extract(q, cand, scorer=fuzz.token_sort_ratio, limit=3, score_cutoff=90)
+        _match_cache[key] = hits[0][2] if hits and (len(hits) == 1 or hits[1][1] < hits[0][1] - 3) else None
+    return _match_cache[key]
+
+
 def build(exp, out):
     colleges = {}
     programs = {}
@@ -127,6 +144,26 @@ def build(exp, out):
                           "text": plain(p.get("selftext"))[:420], "score": p.get("score"), "comments": p.get("num_comments"),
                           "url": "https://www.reddit.com" + (p.get("permalink") or ""), "match": said, "role": role})
 
+    # Placements outside NIRF: MAKAUT (its own code), WBJEEB and HSTES (institute name, matched inside the state: an indicator).
+    extra = collections.defaultdict(list)
+    by_state = collections.defaultdict(list)
+    for c, col in colleges.items():
+        by_state[col["state"].lower()].append(c)
+    for rid, d in rows(exp / "placements.tsv"):
+        if d["kind"] == "makaut-placement" and d.get("students_placed"):
+            extra[d["aishe_code"]].append({"src": "makaut", "year": d["year"], "placed": d["students_placed"], "by_course": d["by_course"],
+                                           "by_company": d["by_company"], "url": d.get("source_url")})
+        elif d["kind"] == "wbjeeb-profile" and d.get("placement"):
+            c = match_name(d.get("name"), by_state["west bengal"], colleges)
+            if c:
+                extra[c].append({"src": "wbjeeb", "rows": d["placement"], "name": d.get("name"), "url": d.get("source_url"),
+                                 "fees_sem_rs": d.get("fees_sem_rs"), "branches": d.get("branches")})
+        elif d["kind"] == "hstes-placement":
+            c = match_name(d["institute"], by_state["haryana"], colleges)
+            if c:
+                extra[c].append({"src": "hstes", "course": d["course"], "session": d["session"], "branch": d["branch"],
+                                 **{k: d.get(k) for k in ("intake", "appeared", "eligible", "placed", "self_employed", "higher_study")}})
+
     # Search index: every college, with short forms and old city names for fuzzy search.
     search, states = [], collections.defaultdict(lambda: collections.Counter())
     shards = collections.defaultdict(dict)
@@ -144,7 +181,8 @@ def build(exp, out):
                  "years": p.get("durationYear")} for p in (programs.get(c) or {}).get("programs") or []]
         shards[shard(c)][c] = {
             **col, "naac": naac.get(c), "nirf": sorted(nirf.get(c, []), key=lambda r: (-r["year"], r["category"])),
-            "programs": prog, "programs_note": (programs.get(c) or {}).get("message"), "reddit": vs, "reddit_total": len(voices.get(c, []))}
+            "programs": prog, "programs_note": (programs.get(c) or {}).get("message"), "reddit": vs, "reddit_total": len(voices.get(c, [])),
+            "placements_other": extra.get(c, [])}
 
     if out.exists():
         shutil.rmtree(out)
