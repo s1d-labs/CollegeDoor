@@ -42,11 +42,11 @@ def nirf_ranking(text, year, category):
     """NIRF ranking table: one row per institution with scores, rank and the link to its data PDF (top 100 only)."""
     soup = BeautifulSoup(text, "html.parser")
     out = []
-    for table in soup.find_all("table"):
+    for table in soup.find_all("table", id="tbl_overall") or soup.find_all("table"):   # 2017 repeats the list per parameter
         body = table.find("tbody", recursive=False)
         for tr in (body or table).find_all("tr", recursive=False):
             tds = tr.find_all("td", recursive=False)
-            if len(tds) < 5 or not re.match(r"IR-", tds[0].get_text(strip=True)):
+            if len(tds) < 5 or not re.match(r"IR", tds[0].get_text(strip=True)):   # IR-E-U-0456; 2017: IR17-COLL-1-29115
                 continue
             inst = tds[0].get_text(strip=True)
             name_td = tds[1]
@@ -68,6 +68,25 @@ def nirf_ranking(text, year, category):
                 rec["rank"] = rest[-1] if rest else None
             out.append((f"{year}/{category}/{inst}", rec))
     return out
+
+
+def nirf_band(text, year, category, band):
+    """NIRF rank-band page (ranks 101-150, 151-200, ...): name, city and state only. Id = hash of the three."""
+    soup = BeautifulSoup(text, "html.parser")
+    out = []
+    for tr in soup.find_all("tr"):
+        cells = [" ".join(td.get_text(" ", strip=True).split()) for td in tr.find_all("td", recursive=False)]
+        if len(cells) != 3 or not cells[0]:
+            continue
+        h = hashlib.sha1("|".join(cells).lower().encode()).hexdigest()[:16]
+        out.append((f"{year}/{category}/band-{band}/{h}", {"kind": "nirf-band", "year": year, "category": category,
+                    "rank_band": band, "name": cells[0], "city": cells[1], "state": cells[2]}))
+    return out
+
+
+def nirf_band_links(text, category):
+    """Band page names linked from a ranking page: {'150': 'EngineeringRanking150.html', ...}."""
+    return {m.group(2): m.group(1) for m in re.finditer(r'href="(' + re.escape(category) + r'Ranking(\d+)\.html)"', text)}
 
 
 def _aishe_from_nirf(inst):
@@ -93,6 +112,15 @@ def nirf_pdf(text):
         elif re.match(r"^(UG|PG|PG-Integrated)\s*\[.*\]\s*:\s*Placement", line):
             section, level = "placement", line.split(":")[0].strip()
             out["placement"][level] = []
+        elif line.startswith("Placement and Higher Studies"):   # 2017 layout: year, programme, placed, higher studies, median
+            section = "placement-2017"
+        elif line.startswith("University Exam Details"):
+            section = None
+        elif section == "placement-2017" and _YEAR.match(line[:7]):
+            c = re.split(r"\s{2,}", line)
+            if len(c) == 5:
+                out["placement"].setdefault(c[1], []).append(
+                    {"graduation_year": c[0], "placed": _num(c[2]), "higher_studies": _num(c[3]), "median_salary": _num(c[4].split(".")[0])})
         elif section == "intake" and line.startswith("Academic Year"):
             years = re.split(r"\s{2,}", line)[1:]
         elif section == "intake" and re.match(r"^(UG|PG)", line):
