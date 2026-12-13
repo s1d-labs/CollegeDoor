@@ -126,3 +126,21 @@ Research date: 2026-12-13. Counts are the ones we saw.
 
 FRA notes: the answer for one institute and year can be empty (no fee order for that year). The same institute can have
 rows in one year and none in the next.
+
+## 5. Placements outside NIRF (checked 2026-12-13)
+
+NIRF data files give placement figures only for ranked institutions. The project `collegedoor-placements` adds these sources.
+
+| Source | What it gives | Join to AISHE | State |
+|---|---|---|---|
+| WBJEEB "Institute profile at a glance" (wbjeeb.in/participating-institutions/, 133 PDFs) | Per year: percent placed through campus, highest CTC, average CTC (3 years). Also intake per branch and fees per semester. | Institute name inside West Bengal (indicator) | Built. The institute supplies the data. WBJEEB does not verify it. PDFs are replaced in place each year. |
+| MAKAUT placement_YY.pdf (makautwb.ac.in/placement/) | One row per student of MAKAUT's own departments: course and employer. No pay. | U-0592 (exact) | Built. Only counts per course and employer are kept. Student names are dropped. 2023 has no file under this name. |
+| Haryana HSTES (hstes.org.in/PlacementData) | Per institute and branch: intake, appeared, eligible, placed, self-employed, higher study. Diploma and B.Tech, sessions from 2015. | Institute name inside Haryana (indicator) | Built. Mostly government institutes report. |
+| Himachal techedu.hp.gov.in PDF | Totals for 3 groups of colleges only | none | Not used: no figures per college. |
+| Kerala KIRF report | Scores, not raw placement figures | none | Not used. |
+
+Checked, no placement figures per college:
+- Maharashtra State CET Cell and DTE (institute summary pages give name, address and status only). MHT-CET publishes no placement table.
+- TNEA (403 from the box, React app with login pages), KEA, Kerala CEE, OJEE, JAC Delhi, REAP, AP EAPCET, Gujarat ACPC.
+- AICTE dashboard: the old placement pages answer 404.
+- NAAC SSR metric 5.2.1 (students placed per year) exists for each accredited college, but assessmentonline.naac.gov.in timed out. Try again later.

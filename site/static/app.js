@@ -131,7 +131,29 @@ async function college() {
           ${rowsP.map(x => `<tr><td>${esc(x.graduation_year)}</td><td class="num">${fmt(x.graduating)}</td><td class="num">${fmt(x.placed)}</td><td class="num">${fmt(x.higher_studies)}</td><td class="num">${lakh(x.median_salary)}</td></tr>`).join("")}
         </tbody></table></details>` : ""}</div>`;
     }
-  } else html += `<p class="empty">No placement figures. Only NIRF-ranked institutions publish them in a standard form.</p>`;
+  }
+  const other = c.placements_other || [];
+  for (const w of other.filter(x => x.src === "wbjeeb")) {
+    html += `<div class="place"><h3>West Bengal JEE Board profile</h3><p class="src">The institute gave these figures to WBJEEB. WBJEEB does not check them. <a href="${esc(w.url)}" rel="noopener">Profile file</a></p>
+      <table><thead><tr><th>Year</th><th class="num">Placed (campus)</th><th class="num">Highest pay</th><th class="num">Average pay</th></tr></thead><tbody>
+      ${w.rows.map(r => `<tr><td>${esc(r.year)}</td><td class="num">${r.placed_pct != null ? r.placed_pct + "%" : ""}</td><td class="num">${r.max_ctc_rs ? lakh(r.max_ctc_rs) : esc(r.max_ctc_text || "")}</td><td class="num">${r.avg_ctc_rs ? lakh(r.avg_ctc_rs) : esc(r.avg_ctc_text || "")}</td></tr>`).join("")}</tbody></table>
+      ${w.fees_sem_rs && w.fees_sem_rs.length ? `<p class="src">Fees per semester (₹): ${w.fees_sem_rs.map(fmt).join(", ")}</p>` : ""}</div>`;
+  }
+  const hs = other.filter(x => x.src === "hstes");
+  if (hs.length) {
+    const latest = hs.map(x => x.session).sort().at(-2) || hs[0].session;   // the last session is often still studying
+    const show = hs.filter(x => x.session === latest);
+    html += `<div class="place"><h3>Haryana HSTES, batch ${esc(latest)}</h3><p class="src">Placement figures the institute reported to the Haryana State Technical Education Society.</p>
+      <table><thead><tr><th>Course and branch</th><th class="num">Seats</th><th class="num">Eligible</th><th class="num">Placed</th><th class="num">Higher studies</th></tr></thead><tbody>
+      ${show.map(x => `<tr><td>${esc(x.course)}, ${esc(x.branch)}</td><td class="num">${fmt(x.intake)}</td><td class="num">${fmt(x.eligible)}</td><td class="num">${fmt(x.placed)}</td><td class="num">${fmt(x.higher_study)}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+  const mk = other.filter(x => x.src === "makaut").sort((a, b) => b.year - a.year);
+  if (mk.length) {
+    html += `<div class="place"><h3>Campus placement list of the university</h3><p class="src">Students of the university's own departments, from its yearly placement files. Pay is not given.</p>
+      <table><thead><tr><th>Year</th><th class="num">Students placed</th><th>Employers with most offers</th></tr></thead><tbody>
+      ${mk.map(x => `<tr><td><a href="${esc(x.url)}" rel="noopener">${x.year}</a></td><td class="num">${fmt(x.placed)}</td><td>${Object.entries(x.by_company).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${esc(k)} (${v})`).join(", ")}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+  if (!withP && !other.length) html += `<p class="empty">No placement figures yet. We collect them from NIRF data files, WBJEEB (West Bengal), HSTES (Haryana) and university lists.</p>`;
 
   // programmes
   html += `<h2>Courses</h2>`;
