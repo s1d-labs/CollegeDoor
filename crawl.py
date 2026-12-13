@@ -243,7 +243,10 @@ CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: 
 
 def run_item(hub, s, item):
     n = 0
-    for rid, data in KINDS[item["payload"]["kind"]](hub, s, item["payload"]):   # recorded as they come: a stopped batch keeps its part
+    fetch = KINDS.get(item["payload"]["kind"])
+    if fetch is None:   # a pool job that started before the merge that added this kind runs the old code
+        raise Skip(f"unknown kind {item['payload']['kind']!r}: this job runs older code")
+    for rid, data in fetch(hub, s, item["payload"]):   # recorded as they come: a stopped batch keeps its part
         hub.record(rid, data)
         n += 1
     return n
