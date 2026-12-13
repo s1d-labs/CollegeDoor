@@ -91,7 +91,7 @@ def nirf_band_links(text, category):
 
 def _aishe_from_nirf(inst):
     """IR-E-U-0456 -> U-0456 (NIRF ids carry the AISHE code for universities, colleges and standalone institutions)."""
-    m = re.match(r"IR-[A-Z]+-([UCS])-(\d+)$", inst)
+    m = re.search(r"-([UCS])-(\d+)$", inst)   # also 2018 ids like IR-1-C-C-C-42814
     return f"{m.group(1)}-{m.group(2)}" if m else None
 
 

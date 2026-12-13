@@ -10,7 +10,7 @@ const shardOf = s => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 256,
 
 /* ---------- search (fuzzy: typos, short forms like IIT B, old city names) ---------- */
 let mini, rows, loading;
-const loadSearch = hint => loading ||= buildSearch(hint);
+const loadSearch = hint => loading ||= buildSearch(hint).catch(e => { loading = null; if (hint) hint.textContent = "The college list did not load. Check the connection and type again."; throw e; });
 async function buildSearch(hint) {
   if (hint) hint.textContent = "Loading the list of colleges…";
   rows = await getJSON("data/search.json");
@@ -103,7 +103,7 @@ async function college() {
   const web = c.web ? `<a href="${/^https?:/.test(c.web) ? "" : "http://"}${esc(c.web)}" rel="nofollow noopener">${esc(c.web.replace(/^https?:\/\//, ""))}</a>` : "";
   let html = `<h2>Official record</h2><p class="src">From AISHE, the Ministry of Education's yearly survey. The college fills it in itself.</p><dl>
     ${row("Type", esc(c.type))}${row("Management", esc(c.mgmt))}${row("Area", esc(c.location))}
-    ${row("Affiliated to", c.university ? `<a href="college.html?c=${encodeURIComponent(c.university_code)}">${esc(c.university)}</a>${c.university_type ? ` (${esc(c.university_type)})` : ""}` : "")}
+    ${row("Affiliated to", c.university ? `${c.university_code ? `<a href="college.html?c=${encodeURIComponent(c.university_code)}">${esc(c.university)}</a>` : esc(c.university)}${c.university_type ? ` (${esc(c.university_type)})` : ""}` : "")}
     ${row("Address", esc(c.address))}${row("Website", web)}${row("Established", esc(c.est))}</dl>`;
 
   // rankings
@@ -111,7 +111,7 @@ async function college() {
   html += c.nirf.length ? `<table><thead><tr><th>Year</th><th>List</th><th class="num">Rank</th><th class="num">Score</th><th></th></tr></thead><tbody>
     ${c.nirf.map(r => `<tr><td>${r.year}</td><td>${esc(r.category)}</td><td class="num">${esc(r.rank)}</td><td class="num">${r.score ?? ""}</td>
     <td>${r.pdf ? `<a href="${esc(r.pdf)}" rel="noopener">data file</a>` : ""}</td></tr>`).join("")}</tbody></table>`
-    : `<p class="empty">Not in the NIRF lists we hold (2017 to 2025, ranked institutions only).</p>`;
+    : `<p class="empty">Not in the NIRF lists we hold (2018 to 2025, ranked institutions only).</p>`;
 
   // placements: latest NIRF data file with placement rows
   const withP = c.nirf.find(r => r.placement && Object.keys(r.placement).length);
@@ -141,7 +141,7 @@ async function college() {
   }
   const hs = other.filter(x => x.src === "hstes");
   if (hs.length) {
-    const latest = hs.map(x => x.session).sort().at(-2) || hs[0].session;   // the last session is often still studying
+    const latest = [...new Set(hs.map(x => x.session))].sort().at(-2) || hs[0].session;   // the last session is often still studying
     const show = hs.filter(x => x.session === latest);
     html += `<div class="place"><h3>Haryana HSTES, batch ${esc(latest)}</h3><p class="src">Placement figures the institute reported to the Haryana State Technical Education Society.</p>
       <table><thead><tr><th>Course and branch</th><th class="num">Seats</th><th class="num">Eligible</th><th class="num">Placed</th><th class="num">Higher studies</th></tr></thead><tbody>
@@ -167,7 +167,7 @@ async function college() {
 
   // voices
   const v = c.reddit;
-  const mark = (text, m) => esc(text).replace(new RegExp(`(${m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"), "<mark>$1</mark>");
+  const mark = (text, m) => m && m.length >= 3 ? esc(text).replace(new RegExp(`(${esc(m).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"), "<mark>$1</mark>") : esc(text);
   $("#voices").innerHTML = `<h2>What students say</h2>
     <p class="note">Reddit posts that talk about this college, read and sorted by an AI model: posts about the college first, then comparisons, then mentions. A link can be wrong. Usernames are not kept.</p>
     ${v.length ? v.map(p => `<article class="voice"><h3><a href="${esc(p.url)}" rel="nofollow noopener">${mark(p.title, p.match)}</a></h3>
@@ -192,8 +192,9 @@ async function college() {
 async function state() {
   wireSearch($("#find"));
   const s = q.get("s") || "";
-  await loadSearch();
+  rows ||= await getJSON("data/search.json");   // no search index needed to list one state
   const list = rows.filter(r => (r[3] || "Not given") === s);
+  if (!list.length) { $("#head").innerHTML = `<div><h1>No colleges found for “${esc(s)}”.</h1><p class="where"><a href="index.html#by-state">Pick a state from the list</a>.</p></div>`; return; }
   document.title = `Colleges in ${s} · collegedoor`;
   const byD = {};
   list.forEach(r => (byD[r[2] || "Not given"] ||= []).push(r));

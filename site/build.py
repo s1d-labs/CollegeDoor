@@ -8,6 +8,7 @@ import collections, json, pathlib, re, shutil, subprocess, sys
 
 SHARDS = 256
 ROLE = {"about": 0, "compare": 1, "mention": 2}
+CATEGORY = {"STATEPUBLICUNIVERSITY": "State Public University", "OPENUNIVERSITY": "Open University", "SKILLUNIVERSITY": "Skill University"}
 STATIC = pathlib.Path(__file__).parent / "static"
 
 # Short forms people write. Short all-caps forms match with case; the rest without case.
@@ -45,20 +46,37 @@ def unesc(s):
     return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
 
 
-def rows(f):
+def rows(f, required=False):
     if not f.exists():
+        if required:
+            sys.exit(f"missing {f}")
+        print(f"note: {f.name} not found, skipped")
         return
     for line in f.open():
         k, d = line.rstrip("\n").split("\t", 1)
         yield unesc(k), json.loads(unesc(d))
 
 
+def website(w):
+    """AISHE website field -> a usable host/URL, or None (emails, spaces, 'NA')."""
+    w = re.sub(r"^www\.(?=https?://)", "", (w or "").strip())
+    return w if "." in w and "@" not in w and " " not in w else None
+
+
+KEEP_NUM = {"sector", "no", "campus", "phase", "unit", "block", "road", "street", "ward", "gate", "lane"}
+
+
 def tidy(name):
     name = re.sub(r"\s+", " ", (name or "").replace("`", "'")).strip(" ,.")
-    name = re.sub(r"(?<=[A-Za-z)]) \d{1,4}$", "", name)  # AISHE adds a serial to some college names: "Techno India Kolkata 226"
-    if name.isupper():
-        name = " ".join(w if len(w) <= 3 and w not in ("AND", "OF", "THE", "FOR") else w.capitalize() for w in name.split())
-        name = re.sub(r"\b(And|Of|The|For|In|At)\b", lambda m: m.group(1).lower(), name)
+    name = re.sub(r"^(?:[A-Z]?\d+\s*-\s*|[A-Z]\d{2,}\s+)", "", name)   # AISHE code prefixes: "C516 Sri ...", "3281-Saraswati ..."
+    m = re.search(r"(\S+) \d{1,4}$", name)   # AISHE adds a serial to some names: "Techno India Kolkata 226"
+    if m and re.search(r"[A-Za-z)]$", m.group(1)) and m.group(1).lower().strip(".,") not in KEEP_NUM:
+        name = name[:m.end(1)]
+    words = re.findall(r"[A-Za-z]+", name)
+    shouting = words and sum(w.isupper() for w in words) > 0.6 * len(words)
+    name = re.sub(r"(?<!\()\b[A-Z]{4,}\b", lambda m: m.group(0).capitalize(), name)   # keep short and bracketed short forms
+    if shouting:
+        name = re.sub(r"\b(AND|OF|THE|FOR|IN|AT|ON)\b", lambda m: m.group(1).lower(), name)
     return name
 
 
@@ -104,13 +122,13 @@ def match_name(name, codes, colleges):
 def build(exp, out):
     colleges = {}
     programs = {}
-    for k, d in rows(exp / "aishe.tsv"):
+    for k, d in rows(exp / "aishe.tsv", required=True):
         if d["kind"] == "aishe-programs":
             programs[k.split("/")[0]] = d
             continue
         colleges[k] = {"code": k, "name": tidy(d.get("name")), "kind": d["kind"].split("-")[1], "state": (d.get("stateName") or "").strip(),
                        "district": tidy(d.get("districtName")), "type": d.get("institutionType"), "mgmt": d.get("manegement"),
-                       "location": d.get("location"), "est": d.get("yearOfEstablishment"), "web": d.get("webSite") if "." in (d.get("webSite") or "") else None,
+                       "location": d.get("location"), "est": d.get("yearOfEstablishment") if (d.get("yearOfEstablishment") or "0") != "0" else None, "web": website(d.get("webSite")),
                        "address": tidy(d.get("address1")), "university": tidy(d.get("universityName")), "university_code": d.get("universityId"),
                        "university_type": d.get("universityType")}
     naac = {}
@@ -119,8 +137,15 @@ def build(exp, out):
         if c and d.get("Current Grade"):
             naac[c] = {"grade": d["Current Grade"], "cgpa": d.get("Current CGPA"), "date": d.get("Date Of Declaration"),
                        "cycle": d.get("Current Cycle Number"), "source": d.get("source_url")}
+    by_state = collections.defaultdict(list)
+    for c, col in colleges.items():
+        by_state[col["state"].lower()].append(c)
     nirf, top = collections.defaultdict(list), []
     for k, d in rows(exp / "nirf.tsv"):
+        if not d.get("aishe_code"):   # 2018 ids (IR-1-C-C-C-42814) and institutes of national importance (IR-O-I-1074) need a name match
+            m = re.search(r"-([UCS])-(\d+)$", d.get("institute_id") or "")
+            d["aishe_code"] = f"{m.group(1)}-{m.group(2)}" if m and f"{m.group(1)}-{m.group(2)}" in colleges else \
+                match_name(d.get("name"), by_state[(d.get("state") or "").lower()] or list(colleges), colleges)
         r = {"year": d["year"], "category": d["category"], "rank": d.get("rank"), "score": d.get("score"), "pdf": d.get("pdf_url"),
              "placement": d.get("placement"), "name": d.get("name"), "city": d.get("city"), "code": d.get("aishe_code")}
         if d.get("aishe_code"):
@@ -142,13 +167,10 @@ def build(exp, out):
         n_links += 1
         voices[c].append({"id": pid, "sub": p.get("subreddit"), "t": p.get("created_utc"), "title": p.get("title"),
                           "text": plain(p.get("selftext"))[:420], "score": p.get("score"), "comments": p.get("num_comments"),
-                          "url": "https://www.reddit.com" + (p.get("permalink") or ""), "match": said, "role": role})
+                          "url": p["permalink"] if (p.get("permalink") or "").startswith("http") else "https://www.reddit.com" + (p.get("permalink") or ""), "match": said, "role": role})
 
     # Placements outside NIRF: MAKAUT (its own code), WBJEEB and HSTES (institute name, matched inside the state: an indicator).
     extra = collections.defaultdict(list)
-    by_state = collections.defaultdict(list)
-    for c, col in colleges.items():
-        by_state[col["state"].lower()].append(c)
     for rid, d in rows(exp / "placements.tsv"):
         if d["kind"] == "makaut-placement" and d.get("students_placed"):
             extra[d["aishe_code"]].append({"src": "makaut", "year": d["year"], "placed": d["students_placed"], "by_course": d["by_course"],
@@ -171,11 +193,11 @@ def build(exp, out):
         ranked = [r for r in nirf.get(c, []) if str(r["rank"]).isdigit() and r["category"] != "Innovation"]
         latest = max((r["year"] for r in ranked), default=None)
         top_r = min((r for r in ranked if r["year"] == latest), key=lambda r: (r["category"] != "Overall", int(r["rank"])), default=None)
-        best = f'{top_r["year"]} {top_r["category"].title()} #{top_r["rank"]}' if top_r else ""
+        best = f'{top_r["year"]} {CATEGORY.get(top_r["category"], top_r["category"])} #{top_r["rank"]}' if top_r else ""
         aka = sorted(set(short_forms(col["name"]) + NICK.get(c, []) + [x for w in col["name"].replace(",", " ").split() for x in CITY.get(w.capitalize(), [])]))
         search.append([c, col["name"], col["district"], col["state"], col["type"] or "", naac.get(c, {}).get("grade", ""), best, " ".join(aka)])
         states[col["state"] or "Not given"][col["district"] or "Not given"] += 1
-        vs = sorted(voices.get(c, []), key=lambda v: (ROLE[v["role"]], -(v["score"] or 0)))[:40]
+        vs = sorted(voices.get(c, []), key=lambda v: (ROLE.get(v["role"], 2), -(v["score"] or 0)))[:40]
         prog = [{"programme": (p.get("programmeId") or {}).get("programme"), "discipline": (p.get("discipline") or "").strip(),
                  "level": (p.get("levelId") or {}).get("level"), "intake": p.get("intake"), "mode": (p.get("modeId") or {}).get("mode"),
                  "years": p.get("durationYear")} for p in (programs.get(c) or {}).get("programs") or []]

@@ -72,7 +72,7 @@ def main(exp, ext):
                 if (d["id"], r[0]) in seen:
                     continue
                 seen.add((d["id"], r[0]))
-                links.append((d["id"], r[0], (m.get("said") or "").replace("\t", " ")[:80], m.get("role") or "mention", r[1]))
+                links.append((d["id"], r[0], re.sub(r"\s+", " ", m.get("said") or "")[:80], m.get("role") or "mention", r[1]))
     (exp / "reddit-links.tsv").write_text("".join("\t".join(map(str, x)) + "\n" for x in links))
     print(f"links {len(links)}  posts {len({x[0] for x in links})}  colleges {len({x[1] for x in links})}  unresolved names {sum(miss.values())}")
     print("most common unresolved:", sorted(miss.items(), key=lambda x: -x[1])[:25])
