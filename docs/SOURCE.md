@@ -88,7 +88,26 @@ Found, not built yet (next steps):
 | NAAC | valid accreditations with grade, CGPA and AISHE id | xlsx on naac.gov.in (as on 14-08-2025) | 497 universities, 7,566 colleges, 290 autonomous |
 | NIRF | 2016-2020 rankings | `/<year>/Ranking<year>.html` (other layout) | not counted |
 
-Not found in a government source: college fees. NIRF data PDFs have no fee section. State fee regulatory committees publish
-fees per state; they are a separate job.
+NIRF data PDFs have no fee section. Fees come from the state fee committees (section 4).
 
 The AICTE `faculty.php` call gives data on persons. It is not collected (lab rule 3).
+
+## 4. College fees (state fee committees)
+
+Research date: 2026-12-13. Counts are the ones we saw.
+
+| State source | Format | Rows | Gate | Status |
+|---|---|---|---|---|
+| Maharashtra FRA: `mahafra.org/api/institutes`, fee API `api.mahafraportal.org/mahadbt/inst_fees_report_api.php?inst_id=&ac_year=` | open JSON | 3,483 institute-stream rows, 2,257 institutes, 45 streams | none | built (`collegedoor-fees-mh`) |
+| Gujarat FRC technical: POST `frctech.gujarat.gov.in/GetAllYearDataF` | JSON | 769 (2023-26), 626 (2026-29) | CSRF token from the public page (not a login) | built (`collegedoor-fees-gj`) |
+| AP EAPCET institute profile (`eapcet-sche.aptonline.in/EAPCET/instProfile`, POST `getData`) | HTML | 80 institutes in the current phase | none | next; coverage grows in the counselling season |
+| MP AFRC (`web.afrcmp.org/FeesInformation/Frm_ShowInstitutes.aspx`) | ASP.NET form | 21 B.E. colleges (looks too low) | none | not built: count not explained |
+| Telangana TAFRC (`tafrc.telangana.gov.in/golinks.aspx`) | scanned PDF orders | about 160 colleges (press) | none | needs OCR on runners |
+| Karnataka KEA | PDF fee by college type, not by college | 3 types | none | needs the seat matrix to join |
+| TS EAPCET, MCC fee list | offline or error on 2026-12-13 | none | none | check again |
+| APHERMC | DNS does not resolve; proxy 502 | none | none | check again |
+| TNEA | HTTP 403 (AWS ELB) | none | block | stopped |
+| AICTE, UP, Kerala, Rajasthan, Punjab, WBJEE | no fee list per college found | none | none | none |
+
+FRA notes: the answer for one institute and year can be empty (no fee order for that year). The same institute can have
+rows in one year and none in the next.

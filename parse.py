@@ -240,3 +240,32 @@ def aicte_courses(text, year, aicte_id):
         r["intake"] = _num(r.get("intake"))
     return [(f"{year}/{aicte_id}/courses", {"kind": "aicte-courses", "year": year, "aicte_id": aicte_id,
                                              "n_courses": len(rows), "courses": rows})]
+
+
+def fra_institutes(text):
+    """Maharashtra Fee Regulating Authority: institute list (one row per institute and stream type)."""
+    return [(f"institute/{r['inst_id']}/{r.get('sub_type')}", {"kind": "fra-institute", **r}) for r in json.loads(text).get("data") or []]
+
+
+def fra_fees(text, year, inst_id):
+    """Fees fixed by the Maharashtra FRA for one institute and academic year: one record per stream."""
+    rows = json.loads(text) if text.strip() else []
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        d = {"kind": "fra-fee", "academic_year": year, **r}
+        for k in ("tution_fees_fra", "dev_fees_fra", "app_fees_fra"):
+            d[k + "_rs"] = _num(r.get(k))
+        out.append((f"{year}/{r.get('inst_id', inst_id)}/{r.get('stream')}", d))
+    return out
+
+
+def gujarat_frc(text):
+    """Gujarat Fee Regulatory Committee (technical): approved fee per institute, programme and year of one 3-year block."""
+    out = []
+    for r in json.loads(text):
+        years = sorted(k for k in r if re.match(r"^\d{4}-\d{4}$", k))
+        block = f"{years[0][:4]}-{years[-1][-4:]}" if years else "none"
+        fees = {y: _num(r[y]) for y in years}
+        out.append((f"{block}/{r['Id']}", {"kind": "gujarat-frc-fee", "block": block, "fees_rs": fees,
+                                           **{k: v for k, v in r.items() if k not in years}}))
+    return out
