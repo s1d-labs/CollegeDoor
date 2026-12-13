@@ -180,3 +180,12 @@ def test_site_links():
 def test_naac_aqar_university_layout():   # universities number the metrics differently: placement is 5.2.2
     d = parse.naac_report((Path(__file__).parent / "pages" / "naac-aqar-university.txt").read_text())
     assert (d["year"], d["placed"], d["qualified_exams"]) == ("2021-2022", 80, 10)
+
+
+def test_pci():
+    [(rid, d)] = [x for x in parse.pci(page("pci-m-pharm.json"), "m-pharm") if x[0] == "m-pharm/PCI-35"]
+    assert d["state_name"] == "ANDHRA PRADESH" and [x["course"] for x in d["decisions"]][0] == "M.Pharm (Pharmacy Practice)"
+    assert len(d["decisions"]) == 3   # one row per specialisation, one record per PCI code
+    rows = dict(parse.pci(page("pci-degree.json"), "degree"))
+    dec = rows["degree/PCI-35"]["decisions"][0]
+    assert (dec["course"], dec["intake"], dec["sessions"]) == ("B.Pharm", 100, ["2026-2027"])

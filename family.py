@@ -136,12 +136,27 @@ PROJECTS += [
     },
 ]
 
+PCI_LISTS = {   # list name -> page path; rows on 2026-12-13
+    "degree": ("approved-degree-institutions-us-12", 2228), "diploma": ("approved-diploma-institutions-u-s-12", 5128),
+    "pharm-d": ("approved-institutions-for-pharm-d", 458), "pharm-d-pb": ("approved-institutions-for-pharmd-post-baccalaureate", 194),
+    "m-pharm": ("approved-institutions-for-m-pharm-courses", 1364), "degree-conduct": ("degree-institutions-only-for-conduct", 1289),
+    "diploma-conduct": ("diploma-institutions-only-for-conduct", 2796), "bridge": ("approved-institutions-for-bridge-course", 28)}
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-pci", "title": "PCI: approved pharmacy institutions, courses, intake and approval years",
+        "target": "www.pci.gov.in", "proxy": "IN", "probe": f"{FAMILY}:pci",
+        "unit_label": "list", "record_label": "institution",
+        "items": [{"key": k, "payload": {"kind": "pci", "list": k, "path": path, "expected": n}} for k, (path, n) in PCI_LISTS.items()],
+    },
+]
+
 PROBES = [
     {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
     {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},
     {"name": f"{FAMILY}:aishe", "url": "https://aishe.gov.in/", "expect": "AISHE"},   # the API host omits its intermediate cert
     {"name": f"{FAMILY}:nmc", "url": "https://nmc.org.in/", "expect": "National Medical Commission"},
     {"name": f"{FAMILY}:josaa", "url": "https://josaa.nic.in/", "expect": "JoSAA"},
+    {"name": f"{FAMILY}:pci", "url": "https://www.pci.gov.in/en/", "expect": "Pharmacy Council"},
 ]
 
 # Pilot (lab step 5): seed a small part first, widen after the first pool runs look right. seed_queue keeps existing keys.
@@ -160,7 +175,7 @@ import datetime as _dt
 
 _MONTH = _dt.date.today().strftime("%Y-%m")
 _REFRESH = {f"{FAMILY}-aishe": lambda k: k.startswith("list-"), f"{FAMILY}-nmc": lambda k: True,
-            f"{FAMILY}-naac": lambda k: True, f"{FAMILY}-ugc": lambda k: True, f"{FAMILY}-fees-gj": lambda k: True,
+            f"{FAMILY}-naac": lambda k: True, f"{FAMILY}-ugc": lambda k: True, f"{FAMILY}-pci": lambda k: True, f"{FAMILY}-fees-gj": lambda k: True,
             f"{FAMILY}-placements": lambda k: k == "wbjeeb-profiles" or k.startswith("hstes-"),
             f"{FAMILY}-fees-mh": lambda k: k == "institutes", f"{FAMILY}-aicte": lambda k: k in ("2025-2026", "2026-2027")}
 if _MONTH > "2026-12":

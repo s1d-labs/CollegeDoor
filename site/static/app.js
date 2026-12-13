@@ -33,7 +33,7 @@ function chrome() {
         <li><a href="search.html?jo=1">JoSAA colleges</a></li><li><a href="search.html?med=1">Medical colleges</a></li><li><a href="map.html">Map of colleges</a></li></ul></div>
       <div><h4>Read</h4><ul><li><a href="index.html#how">How to read a page</a></li><li><a href="index.html#guides">Before you choose</a></li></ul></div>
       <div><h4>Sources</h4><ul><li><a href="https://aishe.gov.in/" rel="noopener">AISHE</a></li><li><a href="https://www.naac.gov.in/" rel="noopener">NAAC</a></li>
-        <li><a href="https://www.nirfindia.org/" rel="noopener">NIRF</a></li><li><a href="https://josaa.nic.in/" rel="noopener">JoSAA</a></li><li><a href="https://www.nmc.org.in/" rel="noopener">NMC</a></li>
+        <li><a href="https://www.nirfindia.org/" rel="noopener">NIRF</a></li><li><a href="https://josaa.nic.in/" rel="noopener">JoSAA</a></li><li><a href="https://www.nmc.org.in/" rel="noopener">NMC</a></li><li><a href="https://www.pci.gov.in/" rel="noopener">PCI</a></li>
         <li><a href="https://www.ugc.gov.in/" rel="noopener">UGC</a></li><li><a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>, <a href="https://www.wikidata.org/" rel="noopener">Wikidata</a> (places)</li><li><a href="https://www.reddit.com/" rel="noopener">Reddit</a> (student posts)</li></ul></div>
     </div>
     <div class="wrap fine">Figures are restated from the records each college filed with AISHE, NAAC, NIRF, JoSAA, NMC and UGC. A figure can be old or wrong.
@@ -439,6 +439,23 @@ async function college() {
     <div class="keys"><div class="key"><b>${fmt(nm.seats)}</b><span>MBBS seats</span></div><div class="key"><b>${esc(nm.since || "")}</b><span>MBBS since</span></div><div class="key"><b>${esc(nm.mgmt || "")}</b><span>management (NMC)</span></div></div>
     ${nm.status ? `<p class="small">${esc(nm.status)}</p>` : ""}
     ${c.nmc_pg.length ? `<h3>Postgraduate medical seats</h3>${table(["Course", "Type", "#Seats"], c.nmc_pg.map(p => `<tr><td>${esc(p.course)}</td><td>${esc(p.type)}</td><td class="num">${fmt(p.seats)}</td></tr>`).join(""))}` : ""}`]);
+
+  // pharmacy (PCI): one row per course; the latest session first. Rows with neither intake nor session say nothing, so they are left out.
+  if (c.pci) {
+    const PL = {"degree": "approved u/s 12", "diploma": "approved u/s 12", "degree-conduct": "approved for conduct", "diploma-conduct": "approved for conduct"};
+    const best = {};
+    for (const r of c.pci.courses) {
+      if (r.intake == null && !r.session) continue;
+      const k = r.course + "|" + r.code, o = best[k];
+      if (!o || (r.session || "") > (o.session || "") || ((r.session || "") === (o.session || "") && (r.intake || 0) > (o.intake || 0))) best[k] = r;
+    }
+    const rowsP = Object.values(best).sort((a, b) => (b.session || "").localeCompare(a.session || "") || a.course.localeCompare(b.course));
+    const codes = Object.entries(c.pci.codes);
+    S.push(["pharmacy", "Pharmacy courses (PCI)", `<p class="src">Pharmacy Council of India lists of approved institutions. The intake and session come from the council's decision text. Joined by name and town: check the name PCI uses.</p>
+      ${rowsP.length ? table(["Course", "#Intake", "Session", "Status"], rowsP.map(r => `<tr><td>${esc(r.course)}</td><td class="num">${r.intake ?? ""}</td><td>${esc(r.session || "")}</td><td>${PL[r.list] || ""}</td></tr>`).join(""))
+        : `<p class="empty">The council's decisions for this college give no intake or session.</p>`}
+      <p class="small">${codes.map(([k, v]) => `${esc(k)}: ${esc(v.name)}${v.exam ? ` (examining body ${esc(v.exam)})` : ""}`).join("<br>")}</p>`]);
+  }
 
   // nearby
   if (c.around.length) S.push(["nearby", "Nearest colleges", `<p class="src">Within 30 km in a straight line. Some places are known only to the town, so a distance can be off by a few kilometres.</p>

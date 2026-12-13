@@ -62,3 +62,13 @@ def test_link_rules():
     got, stats = build.link(e, colleges, by_state)
     assert got == {1: ("C-1", "name+town"), 3: ("C-3", "name")}
     assert stats["university differs"] == 1
+
+
+def test_match_name_first_word():
+    pytest.importorskip("rapidfuzz")
+    colleges = {"C-1": {"name": "School of Pharmacy", "district": "Bhopal"}, "C-2": {"name": "G.D. Government College for Women", "district": "Alwar"},
+                "C-3": {"name": "Shahid Bhagat Singh Law College", "district": "Kanpur Nagar"}}
+    codes = list(colleges)
+    assert build.match_name("Sai School of Pharmacy", codes, colleges) is None   # token sort 90, but "Sai" is not there
+    assert build.match_name("Gori Devi Government College for Women", codes, colleges) == "C-2"   # initials
+    assert build.match_name("Shaheed Bhagat Singh Law College", codes, colleges) == "C-3"   # spelling
