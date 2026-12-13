@@ -103,3 +103,20 @@ def test_aicte_courses():
     assert rid == "2025-2026/1-44639430272/courses" and d["n_courses"] == len(d["courses"]) > 0
     c = d["courses"][0]
     assert c["course"] == "MECHANICAL ENGINEERING" and c["level"] == "DIPLOMA" and c["intake"] == 120
+
+
+def test_fra():
+    rows = parse.fra_fees(page("fra-fees-EN6146-2024-25.json"), "2024-25", "EN6146")
+    assert [r for r, _ in rows] == ["2024-25/EN6146/ME", "2024-25/EN6146/ENGG"]
+    assert rows[1][1]["app_fees_fra_rs"] == 191000 and rows[1][1]["dom"] == "29-05-2024"
+    assert parse.fra_fees("", "2025-26", "EN6146") == []
+    inst = parse.fra_institutes(page("fra-institutes.json"))
+    assert inst[0][0] == "institute/AA0002/AA" and inst[0][1]["district"] == "Pune"
+
+
+def test_gujarat_frc():
+    rows = parse.gujarat_frc(page("gujarat-frc.json"))
+    rid, d = rows[0]
+    assert rid == "2023-2026/1" and d["fees_rs"] == {"2023-2024": 50000, "2024-2025": 50000, "2025-2026": 50000}
+    assert d["Program"] == "Diploma Engg." and "2023-2024" not in d
+    assert rows[2][0] == "2026-2029/2311"

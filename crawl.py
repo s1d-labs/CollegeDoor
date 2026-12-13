@@ -208,7 +208,34 @@ def do_aicte_courses(hub, s, p):
         pause(hub)
 
 
-KINDS = {"aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+# --- Fees. Maharashtra Fee Regulating Authority (mahafra.org; fee API on api.mahafraportal.org)
+def do_fra(hub, s, p):
+    if p.get("list") == "institutes":
+        yield from parse.fra_institutes(get(hub, s, "https://mahafra.org/api/institutes", timeout=120).text)
+        return
+    for inst in p["ids"]:
+        if STOP.is_set() or time.time() > DEADLINE:
+            raise Skip("time up inside a batch")
+        url = f"https://api.mahafraportal.org/mahadbt/inst_fees_report_api.php?inst_id={inst}&ac_year={p['year']}"
+        yield from parse.fra_fees(get(hub, s, url).text, p["year"], inst)   # an empty answer = no fee order for that year
+        pause(hub)
+
+
+# Gujarat Fee Regulatory Committee, technical courses: one POST gives a whole 3-year block (token from the public page)
+def do_gujarat_frc(hub, s, p):
+    page = get(hub, s, "https://frctech.gujarat.gov.in/FeeStructure").text
+    m = re.search(r'name="AntiforgeryFieldname" type="hidden" value="([^"]+)"', page)
+    if not m:
+        raise Skip("no form token on the fee page")
+    pause(hub)
+    r = timed_post(hub, s, "https://frctech.gujarat.gov.in/GetAllYearDataF", timeout=180,
+                   data={"institute": "", "course": "", "district": "", "iscurrentyear": p["current"], "AntiforgeryFieldname": m.group(1)})
+    if r is None or r.status_code != 200:
+        raise Skip(f"HTTP {getattr(r, 'status_code', 'no answer')}")
+    yield from parse.gujarat_frc(r.text)
+
+
+KINDS = {"fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

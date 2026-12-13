@@ -90,6 +90,26 @@ PROJECTS += [
     },
 ]
 
+FRA_IDS = (HERE / "data" / "fra-ids.txt").read_text().split()   # from https://mahafra.org/api/institutes
+FRA_YEARS = [f"{y}-{(y + 1) % 100:02d}" for y in range(2026, 2015, -1)]   # 2026-27 back to 2016-17 (the site's year list)
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-fees-mh", "title": "Maharashtra FRA: fees fixed per institute, stream and year",
+        "target": "api.mahafraportal.org", "proxy": "", "probe": None,
+        "unit_label": "batch", "record_label": "fee order",
+        "items": [{"key": "institutes", "payload": {"kind": "fra", "list": "institutes", "expected": 3483}}]
+        + [{"key": f"{y}-{i // BATCH:02d}", "payload": {"kind": "fra", "year": y, "ids": FRA_IDS[i:i + BATCH], "expected": 0}}
+           for y in FRA_YEARS for i in range(0, len(FRA_IDS), BATCH)],
+    },
+    {
+        "name": f"{FAMILY}-fees-gj", "title": "Gujarat FRC (technical): fees per institute, programme and year",
+        "target": "frctech.gujarat.gov.in", "proxy": "IN", "probe": None,
+        "unit_label": "fee block", "record_label": "fee row",
+        "items": [{"key": "block-current", "payload": {"kind": "gujarat-frc", "current": "1", "expected": 769}},
+                  {"key": "block-next", "payload": {"kind": "gujarat-frc", "current": "0", "expected": 626}}],
+    },
+]
+
 PROBES = [
     {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
     {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},
@@ -101,6 +121,7 @@ PROBES = [
 # Pilot (lab step 5): seed a small part first, widen after the first pool runs look right. seed_queue keeps existing keys.
 PILOT = {f"{FAMILY}-aishe": lambda i: i["key"].startswith("list-") or i["key"] in ("programs-0000", "programs-0001"),
          f"{FAMILY}-aicte": lambda i: not i["key"].startswith("courses-") or i["key"] in ("courses-2025-2026-000", "courses-2025-2026-001"),
+         f"{FAMILY}-fees-mh": lambda i: i["key"] in ("institutes", "2024-25-00", "2024-25-01"),
          }   # NIRF and JoSAA pilots (2025) passed on 2026-12-13: all years seeded
 for _p in PROJECTS:
     if _p["name"] in PILOT:
