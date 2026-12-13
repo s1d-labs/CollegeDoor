@@ -10,6 +10,44 @@ SHARDS = 256
 ROLE = {"about": 0, "compare": 1, "mention": 2}
 CATEGORY = {"STATEPUBLICUNIVERSITY": "State Public University", "OPENUNIVERSITY": "Open University", "SKILLUNIVERSITY": "Skill University"}
 STATIC = pathlib.Path(__file__).parent / "static"
+BOARDS = pathlib.Path(__file__).parent.parent / "docs" / "college-boards.json"
+# JoSAA institute names that the fuzzy match misses (other spellings, renamed institutes, departments of a university).
+# Each one checked by hand on 2026-12-13 against the AISHE name and state. Names with no sure AISHE entry are left out.
+JOSAA = {"Central University of Haryana": "U-0158", "Central University of Rajasthan, Rajasthan": "U-0392", "CU Jharkhand": "U-0204",
+         "Chhattisgarh Swami Vivekanada Technical University, Bhilai (CSVTU Bhilai)": "U-0083", "Gati Shakti Vishwavidyalaya, Vadodara": "U-0968",
+         "Indian Institute of Information Technology (IIIT), Sri City, Chittoor": "U-0760",
+         "Indian Institute of Information Technology(IIIT), Sri City, Chittoor District, Andhra Pradesh": "U-0760",
+         "Indian Institute of Information Technology(IIIT), Sri City, Chittoor District, Andra Pradesh": "U-0760",
+         "Indian Institute of Information Technology (IIIT)Kota, Rajasthan": "U-0799",
+         "Indian Institute of Information Technology Srirangam, Tiruchirappalli": "U-0754",
+         "Indian Institute of Information Technology Tiruchirappalli": "U-0754",
+         "Indian Institute of Information Technology(IIIT) Dharwad": "U-0803", "Indian Institute of Information Technology(IIIT) Kalyani, West Bengal": "U-0796",
+         "Indian Institute of Information Technology(IIIT) Kilohrad, Sonepat, Haryana": "U-0800",
+         "Indian Institute of Information Technology(IIIT) Una, Himachal Pradesh": "U-0797",
+         "Indian Institute of Information Technology(IIIT), Vadodara, Gujrat": "U-0798", "Indian School of Mines Dhanbad": "U-0205",
+         "Institute of Chemical Technology, Mumbai: Indian Oil Odisha Campus, Bhubaneswar": "U-0308",
+         "Institute of Technology, Guru Ghasidas Vishwavidyalaya (A Central University), Bilaspur, (C.G.)": "U-0085",
+         "School of Studies of Engineering and Technology, Guru Ghasidas Vishwavidyalaya, Bilaspur": "U-0085",
+         "International Institute of Information Technology, Naya Raipur": "U-0970",
+         "National Institute of Food Technology Entrepreneurship and Management, Sonepat, Haryana": "U-0989",
+         "National Institute of Technology Karnataka, Surathkal": "U-0237", "Rajiv Gandhi National Aviation University, Fursatganj, Amethi (UP)": "U-1117",
+         "School of Engineering, Tezpur University, Napaam, Tezpur": "U-0056", "Shri Mata Vaishno Devi University, Katra, Jammu & Kashmir": "U-0201",
+         "University of Hyderabad": "U-0042", "Institute of Infrastructure, Technology, Research and Management-Ahmedabad": "U-0765",
+         "Islamic University of Science and Technology Kashmir": "U-0194",
+         "Pt. Dwarka Prasad Mishra Indian Institute of Information Technology, Design & Manufacture Jabalpur": "U-0286",
+         "North Eastern Regional Institute of Science and Technology, Nirjuli-791109 (Itanagar),Arunachal Pradesh": "U-0046",
+         "Pondicherry Engineering College, Puducherry": "U-1245", "Sant Longowal Institute of Engineering and Technology": "U-0384",
+         "Shri G. S. Institute of Technology and Science Indore": "C-36143",
+         "National Institute of Electronics and Information Technology, Ajmer (Rajasthan)": "C-71846",
+         "J.K. Institute of Applied Physics & Technology, Department of Electronics & Communication, University of Allahabad- Allahabad": "U-0548",
+         "Indian Institute of Technology (BHU) Varanasi": "U-0701", "Indian Institute of Technology (ISM) Dhanbad": "U-0205",
+         "Birla Institute of Technology, Deoghar Off-Campus": "U-0202", "Birla Institute of Technology, Patna Off-Campus": "U-0202"}
+JOSAA_SKIP = {"National Institute of Electronics and Information Technology, Aurangabad (Maharashtra)",   # fuzzy picks NIELIT Patna: wrong
+              "National Institute of Electronics and Information Technology, Ropar (Punjab)"}               # two AISHE entries; fuzzy picks Patna
+SEATS = ("OPEN", "EWS", "OBC-NCL", "SC", "ST")
+LEVEL = {"Under Graduate": "U", "Post Graduate": "P", "Diploma": "D", "Ph.D.": "R", "Integrated": "I", "PG Diploma": "G",
+         "Certificate": "C", "M.Phil.": "M"}   # one letter per course level in the search index (app.js LEVELS)
+GRADE = {"A++": 0, "A+": 1, "A": 2, "B++": 3, "B+": 4, "B": 5, "C": 6}
 
 # Short forms people write. Short all-caps forms match with case; the rest without case.
 PREFIX = [("Indian Institute of Information Technology", "IIIT"), ("Indian Institute of Technology", "IIT"),
@@ -105,6 +143,9 @@ def short_forms(name, initials=True):
 _match_cache = {}
 
 
+_cand_cache = {}
+
+
 def _mkey(name):
     """Name for matching: state sources write "Govt.", "Engg." and add "District X"; AISHE mostly does not."""
     n = re.sub(r"[^a-z0-9 ]+", " ", name.lower().replace("&", " and "))
@@ -120,7 +161,9 @@ def match_name(name, codes, colleges):
     key = (name, id(codes))
     if key not in _match_cache:
         q = _mkey(name)
-        cand = {c: _mkey(colleges[c]["name"]) for c in codes}
+        if id(codes) not in _cand_cache:   # the cleaned names of one candidate list, made once
+            _cand_cache[id(codes)] = (codes, {c: _mkey(colleges[c]["name"]) for c in codes})
+        cand = _cand_cache[id(codes)][1]
         hits = process.extract(q, cand, scorer=fuzz.token_sort_ratio, limit=3, score_cutoff=90)
         _match_cache[key] = hits[0][2] if hits and (len(hits) == 1 or hits[1][1] < hits[0][1] - 3) else None
     return _match_cache[key]
@@ -193,6 +236,76 @@ def build(exp, out):
                 extra[c].append({"src": "hstes", "course": d["course"], "session": d["session"], "branch": d["branch"],
                                  **{k: d.get(k) for k in ("intake", "appeared", "eligible", "placed", "self_employed", "higher_study")}})
 
+    # JoSAA (IITs, NITs, IIITs, GFTIs): the last round of each year, gender-neutral seats. Institute name -> AISHE code (indicator).
+    every, jcode, cells = list(colleges), {}, collections.defaultdict(dict)
+    for k, d in rows(exp / "josaa.tsv"):
+        if d.get("gender") != "Gender-Neutral" or d["institute"] in JOSAA_SKIP:
+            continue
+        inst = d["institute"]
+        if inst not in jcode:
+            jcode[inst] = JOSAA.get(inst) or match_name(inst, every, colleges)
+        if not jcode[inst]:
+            continue
+        cell = cells[(jcode[inst], inst, d["program"], d["quota"])]
+        y, r = d["year"], d["round"]
+        if y not in cell or r > cell[y][0]:
+            cell[y] = (r, {})
+        if r == cell[y][0]:
+            cell[y][1][d["seat_type"]] = d["closing_rank"]
+    josaa = collections.defaultdict(list)
+    for (c, inst, prog, quota), years in cells.items():
+        last = max(years)
+        josaa[c].append({"institute": inst, "program": prog, "quota": quota, "open": {y: v[1].get("OPEN") for y, v in sorted(years.items())},
+                         "year": last, "round": years[last][0], "latest": {st: years[last][1].get(st) for st in SEATS}})
+    num = lambda v: int(re.sub(r"\D", "", v or "") or 10**9)
+    for c in josaa:
+        josaa[c].sort(key=lambda r: (-r["year"], num(r["latest"]["OPEN"])))
+    miss = sorted(i for i, c in jcode.items() if not c)
+    print(f"josaa: {len(jcode) - len(miss)} of {len(jcode)} institutes matched; not matched: {miss}")
+    (out.parent / "josaa-matches.tsv").write_text("".join(f"{i}\t{c}\t{colleges[c]['name']}\n" for i, c in sorted(jcode.items()) if c))
+
+    # NMC: MBBS seats and PG courses of medical colleges, matched by name inside the state (indicator).
+    nmc_ug, nmc_pg, nmc_code = {}, collections.defaultdict(list), {}
+    for k, d in rows(exp / "nmc.tsv"):
+        key = (d.get("college_id"), d.get("state_name"))
+        if key not in nmc_code:
+            nmc_code[key] = match_name(d.get("college_name"), by_state[(d.get("state_name") or "").strip().lower()], colleges)
+        c = nmc_code[key]
+        if not c:
+            continue
+        if d["kind"] == "nmc-ug":
+            nmc_ug[c] = {"seats": d.get("approved_seat"), "since": d.get("year_of_inception_of_college") or d.get("inception_year"),
+                         "mgmt": d.get("management_type"), "status": (d.get("recognition_status") or "")[:400], "updated": d.get("updated_date"),
+                         "name": d.get("college_name")}
+        else:
+            nmc_pg[c].append({"course": d.get("course_name"), "type": d.get("course_type"), "seats": d.get("approved_seat")})
+    print(f"nmc: {len(nmc_ug)} MBBS colleges and {len(nmc_pg)} PG colleges matched of {len({k for k in nmc_code})} NMC colleges")
+
+    # UGC: 2(f) / 12B status of colleges and universities, matched by name inside the state (indicator).
+    ugc = {}
+    for k, d in rows(exp / "ugc.tsv"):
+        if d["kind"] == "ugc-college":
+            c = match_name(d.get("Name of the college"), by_state[(d.get("State") or "").strip().lower()], colleges)
+            if c:
+                ugc[c] = {"status": d.get("Status"), "upto": d.get("Teaching Upto"), "aided": d.get("Aided or Unaided"), "govt": d.get("Govt or Non Govt")}
+        else:
+            c = match_name(d.get("uni_name"), by_state[(d.get("state") or "").strip().lower()], colleges)
+            if c:
+                ugc[c] = {"status": d.get("status"), "type": d.get("uni_type"), "url": d.get("url")}
+    print(f"ugc: {len(ugc)} matched")
+
+    # Other colleges in the same district: accredited and ranked ones first.
+    by_district = collections.defaultdict(list)
+    for c, col in colleges.items():
+        by_district[(col["state"], col["district"])].append(c)
+    rank_of = lambda c: (0 if nirf.get(c) else 1, GRADE.get(naac.get(c, {}).get("grade"), 9), colleges[c]["name"])
+    near = {}
+    for key, cs in by_district.items():
+        cs.sort(key=rank_of)
+        first = cs[:13]
+        for c in cs:   # with the district size, for "N colleges in this district"
+            near[c] = {"n": len(cs), "list": [[o, colleges[o]["name"], naac.get(o, {}).get("grade", ""), colleges[o]["type"] or ""] for o in first if o != c][:12]}
+
     # Search index: every college, with short forms and old city names for fuzzy search.
     search, states = [], collections.defaultdict(lambda: collections.Counter())
     shards = collections.defaultdict(dict)
@@ -202,7 +315,11 @@ def build(exp, out):
         top_r = min((r for r in ranked if r["year"] == latest), key=lambda r: (r["category"] != "Overall", int(r["rank"])), default=None)
         best = f'{top_r["year"]} {CATEGORY.get(top_r["category"], top_r["category"])} #{top_r["rank"]}' if top_r else ""
         aka = sorted(set(short_forms(col["name"]) + NICK.get(c, []) + [x for w in col["name"].replace(",", " ").split() for x in CITY.get(w.capitalize(), [])]))
-        search.append([c, col["name"], col["district"], col["state"], col["type"] or "", naac.get(c, {}).get("grade", ""), best, " ".join(aka)])
+        progs = (programs.get(c) or {}).get("programs") or []
+        courses = " ".join(sorted({x for p in progs for x in ((p.get("programmeId") or {}).get("programme") or "", (p.get("discipline") or "").strip().title()) if x}))
+        levels = "".join(sorted({LEVEL.get((p.get("levelId") or {}).get("level"), "") for p in progs}))
+        search.append([c, col["name"], col["district"], col["state"], col["type"] or "", naac.get(c, {}).get("grade", ""), best, " ".join(aka),
+                       col["university"] or "", col["mgmt"] or "", courses, levels, 1 if c in josaa else 0, 1 if c in nmc_ug else 0])
         states[col["state"] or "Not given"][col["district"] or "Not given"] += 1
         vs = sorted(voices.get(c, []), key=lambda v: (ROLE.get(v["role"], 2), -(v["score"] or 0)))[:40]
         prog = [{"programme": (p.get("programmeId") or {}).get("programme"), "discipline": (p.get("discipline") or "").strip(),
@@ -211,17 +328,26 @@ def build(exp, out):
         shards[shard(c)][c] = {
             **col, "naac": naac.get(c), "nirf": sorted(nirf.get(c, []), key=lambda r: (-r["year"], r["category"])),
             "programs": prog, "programs_note": (programs.get(c) or {}).get("message"), "reddit": vs, "reddit_total": len(voices.get(c, [])),
-            "placements_other": extra.get(c, [])}
+            "placements_other": extra.get(c, []), "josaa": josaa.get(c, []), "nmc": nmc_ug.get(c), "nmc_pg": nmc_pg.get(c, []),
+            "ugc": ugc.get(c), "near": near.get(c)}
 
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(STATIC, out)
+    import hashlib   # cache busting: app.css?v=<hash>, so a browser never mixes an old stylesheet with a new script
+    for page in out.glob("*.html"):
+        t = page.read_text()
+        for f in ("app.css", "app.js", "s1d-loader.js"):
+            t = t.replace(f'"{f}"', f'"{f}?v={hashlib.sha1((STATIC / f).read_bytes()).hexdigest()[:8]}"')
+        page.write_text(t)
     (out / "data" / "c").mkdir(parents=True)
     dump = lambda p, o: p.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":")))
     dump(out / "data" / "search.json", search)
+    dump(out / "data" / "boards.json", json.loads(BOARDS.read_text()) if BOARDS.exists() else {})
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
     n_reddit = len({v["id"] for vs in voices.values() for v in vs})
     dump(out / "data" / "meta.json", {"colleges": len(colleges), "naac": len(naac), "nirf": len(nirf), "reddit_posts": n_reddit,
+                                      "josaa": len(josaa), "nmc": len(nmc_ug), "ugc": len(ugc), "programs": sum(1 for p in programs.values() if p.get("programs")),
                                       "reddit_links": n_links, "top": top, "top_year": top_year})
     for i, d in shards.items():
         dump(out / "data" / "c" / f"{i}.json", d)

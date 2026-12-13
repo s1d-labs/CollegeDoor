@@ -3,60 +3,115 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>collegedoor · Know the college before you choose</title>
-<meta name="description" content="Official records of every college in India (AISHE, NAAC, NIRF placements) next to what students say on Reddit.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%231F7A5C%22/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%224%22 y=%222%22 width=%2224%22 height=%2228%22 rx=%224%22 fill=%22%23A51C30%22/%3E%3Crect x=%229%22 y=%227%22 width=%2214%22 height=%2223%22 rx=%221%22 fill=%22%23FBF9F6%22/%3E%3Ccircle cx=%2219%22 cy=%2219%22 r=%221.6%22 fill=%22%23A51C30%22/%3E%3C/svg%3E">
+<title>collegedoor · Know the college before you pay the fee</title>
+<meta name="description" content="Official records of every college in India: AISHE courses and seats, NAAC grades, NIRF ranks and placements, JoSAA cutoffs, NMC seats, and what students say.">
 </head>
 <body data-page="home">
-<header class="wrap bar">
-  <a class="logo" href="index.html">college<b></b>door</a>
-  
-  <nav><a href="index.html#by-state">States</a><a href="index.html#how">How to read a page</a></nav>
-</header>
+<header class="bar" id="bar"></header>
 <main>
-<div class="wrap hero">
+<section class="wrap hero">
   <div>
-    <h1>Read the college’s own record before you pay the fee.</h1>
-    <p class="lede">Every college in India reports its courses, seats and results to the government. We put those records in one place, next to what students say about the college on Reddit.</p>
-    <form class="search" id="find" role="search" onsubmit="return false">
-  <label for="q" class="visually-hidden" style="position:absolute;left:-9999px">College name, town or AISHE code</label>
-  <input id="q" type="search" autocomplete="off" placeholder="College name, town or AISHE code">
-  <ul class="results" role="listbox"></ul>
-  <p class="hint">Spelling mistakes are fine. Try “iit bombey” or “vellor”.</p>
-</form>
-    <p class="facts" id="facts">&nbsp;</p>
+    <p class="hand">for students, from the record</p>
+    <h1>Know <span class="hl">the college</span> before you pay the fee.</h1>
+    <p class="lede">Every college in India reports its courses, seats and results to the government. We put those records in plain words, next to what students say about the college.</p>
+    <form class="search" id="find" role="search" action="search.html">
+      <label for="q" class="sr">College name, course, town or AISHE code</label>
+      <div class="box"><svg class="lens" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" name="q" type="search" autocomplete="off" placeholder="College name, course, town or AISHE code"><button>Search</button></div>
+      <ul class="results" role="listbox"></ul>
+    </form>
+    <p class="hint">Spelling mistakes are fine: try “iit bombey”, “jadavpur univercity” or “b.pharm kolkata”.</p>
+    <p class="or">Or browse <a href="#where">by state and district</a>, the <a href="#ranked">NIRF ranking</a>, <a href="search.html?jo=1">colleges in JoSAA</a> or <a href="search.html?med=1">medical colleges</a>.</p>
+    <ul class="facts" id="facts"></ul>
   </div>
-  <aside class="board" id="board" aria-label="NIRF overall ranking, top 10">
-    <span class="pin" style="left:18%"></span><span class="pin" style="right:18%"></span>
-    <h2>NIRF overall ranking: the top ten</h2>
-    <ol></ol>
-  </aside>
-</div>
-<section class="block wrap" id="by-state">
-  <h2>Colleges by state</h2>
-  <p class="sub">The count is every college and university in the AISHE list for that state.</p>
-  <ul class="states" id="states"></ul>
+  <div class="example" id="example" aria-label="Example of a college page">
+    <p class="cap">How a college page reads (example)</p>
+    <div class="sheet"><div class="rows" id="ex-rows">
+      <span class="stamp">AISHE record · U-0592</span>
+      <h3>Maulana Abul Kalam Azad University of Technology</h3>
+      <div class="row"><span>NAAC grade</span><b id="ex-naac">…</b></div>
+      <div class="row"><span>Courses in AISHE</span><b id="ex-courses">…</b></div>
+      <div class="row"><span>Placed, 2021-22 (NAAC self-study report)</span><b><span class="queried">567</span></b></div>
+      <div class="row"><span></span><span class="pen">yearly NAAC report says 80: ask which is right</span></div>
+      <div class="row"><span>Placement list 2026</span><b id="ex-placed">…</b></div>
+    </div></div>
+    <div class="note" id="ex-note"><span id="ex-quote">“Read the official record first, then ask seniors.”</span><div class="who" id="ex-who">our advice</div></div>
+  </div>
 </section>
-<section class="block wrap" id="how">
-  <h2>How to read a college page</h2>
-  <p class="sub">Two kinds of information, and each looks different, so you always know who is speaking.</p>
-  <div class="legend">
-    <div class="specimen-record"><h3>The record</h3><p>Ruled sheet, navy ink. What the college told the government: type, courses, seats, NAAC grade, NIRF rank, how many graduates got jobs and at what median salary.</p></div>
-    <div class="specimen-voice"><h3>What students say</h3><p>Yellow paper. Reddit posts that name the college. They tell you what the record cannot: teaching, hostels, fees, ragging. Read them as opinions.</p></div>
+
+<section class="band" id="how">
+  <div class="wrap split">
+    <header><h2>How to read a college page</h2><p>Three kinds of information, and each looks different, so you always know who is speaking.</p></header>
+    <ul class="legend">
+      <li><div><span class="stamp">AISHE · NAAC · NIRF</span></div><div><h3>Crimson, printed, ruled: what the college told the government.</h3>
+        <p>Courses and seats from AISHE, the grade from NAAC, ranks and placements from NIRF, closing ranks from JoSAA, medical seats from NMC. Each figure names its source.</p></div></li>
+      <li><div><div class="note">“Good faculty, strict attendance.”</div></div><div><h3>Yellow notes: what students say.</h3>
+        <p>Reddit posts that name the college. They tell you what a record cannot: teaching, hostels, fees in practice. Read them as opinions. Usernames are not kept.</p></div></li>
+      <li><div><span class="queried">567 placed</span><br><span class="pen">other report: 80</span></div><div><h3>Red pen: where two records disagree.</h3>
+        <p>Colleges fill in these records themselves. When two official reports give different numbers for the same thing, we show both. A difference is a question to ask the college, not proof of anything.</p></div></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band alt" id="where">
+  <div class="wrap">
+    <h2>Where the colleges are</h2>
+    <div class="where">
+      <div><div class="tilemap" id="tilemap" aria-label="States of India, coloured by number of colleges"></div>
+        <div class="scale" id="scale"></div></div>
+      <div><p class="small muted" style="margin:0 0 10px">Every college and university in AISHE. Pick a state:</p><ul class="states" id="states"></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="ranked">
+  <div class="wrap split">
+    <header><h2 id="board-h">NIRF overall ranking</h2><p>The Ministry of Education's ranking. A rank compares institutions that chose to take part; many good colleges do not.</p>
+      <p><a href="search.html?nirf=1">All ranked institutions</a></p></header>
+    <ol class="board" id="board"></ol>
+  </div>
+</section>
+
+<section class="band alt" id="guides">
+  <div class="wrap split">
+    <header><h2>Before you choose</h2><p>Five short notes on reading these numbers. Open one.</p></header>
+    <ul class="guides">
+      <li><details><summary><span class="k">1</span><span class="t">A NAAC grade has a date<small>About 120 words</small></span></summary><div class="body">
+        <p>NAAC visits a college and gives a grade from A++ to C. The grade is valid for five years. Look at the date under the seal on each college page: a grade from 2019 says little about the college today.</p>
+        <p>A college with no grade may not have applied. That is not the same as a bad grade, but it means nobody outside the college has checked it.</p></div></details></li>
+      <li><details><summary><span class="k">2</span><span class="t">“Placed” out of how many?<small>About 110 words</small></span></summary><div class="body">
+        <p>A percent placed means little without the batch size. The NIRF data files give the graduating batch, the students placed and the median salary for each programme. We show all three.</p>
+        <p>The median salary is the middle salary of those placed. The highest package that colleges advertise is one student.</p></div></details></li>
+      <li><details><summary><span class="k">3</span><span class="t">Read the closing rank of the last round<small>About 100 words</small></span></summary><div class="body">
+        <p>JoSAA runs several rounds. The closing rank of the last round is the rank of the last student who got a seat. We show that number for each year.</p>
+        <p>Ranks differ by category (OPEN, EWS, OBC-NCL, SC, ST) and quota: AI is all India, HS is home state, OS is other state.</p></div></details></li>
+      <li><details><summary><span class="k">4</span><span class="t">College or university?<small>About 90 words</small></span></summary><div class="body">
+        <p>Most colleges are affiliated to a university. The university sets the syllabus, holds the exams and gives the degree. Check the “Affiliated to” line on the college page, and open the university's own page.</p></div></details></li>
+      <li><details><summary><span class="k">5</span><span class="t">When two reports disagree<small>About 80 words</small></span></summary><div class="body">
+        <p>Colleges report the same figure to several bodies. Where two reports give different numbers, we show both in red pen. Ask the college which one is right, and why.</p></div></details></li>
+    </ul>
+  </div>
+</section>
+
+<section class="wrap" style="padding-top:72px">
+  <div class="share">
+    <div><h2>Your college is on here.</h2><p>Look it up before counselling. Then send it to the group that is choosing with you.</p>
+      <div class="btns"><a class="btn main" href="#top" onclick="document.getElementById('q').focus();return false">Find your college</a></div></div>
+    <div><p class="hand" style="font-size:19px;margin:0 0 10px">Or send collegedoor to your class group:</p>
+      <div class="msg"><span>YOUR MESSAGE</span><p id="share-text" style="margin:0">I found a site that shows every college's government record (NAAC, NIRF placements, JoSAA cutoffs) and what students say about it. Free to read, no sign-up.</p></div>
+      <div class="btns" id="share-btns"></div></div>
   </div>
 </section>
 </main>
-<footer class="wrap">
-  <p>Official records: AISHE (Ministry of Education), NAAC accreditation list of 14 August 2025, NIRF 2018 to 2025 and the data files the colleges sent to NIRF.
-  Student posts: Reddit, collected through Apify and the Arctic Shift archive. Usernames are not kept.</p>
-  <p>Colleges fill in these records themselves. A figure can be old or wrong.</p>
-</footer>
+<footer class="site" id="foot"></footer>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/minisearch@7.1.0/dist/umd/index.min.js"></script>
+<script src="s1d-loader.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

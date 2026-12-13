@@ -1,214 +1,460 @@
-/* collegedoor: one script for all pages. Data is static JSON built by site/build.py. */
+/* collegedoor: one script for all pages. Data is static JSON built by site/build.py; loaders come from s1d-loader.js. */
 const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmt = n => n == null ? "" : Number(n).toLocaleString("en-IN");
+const fmt = n => n == null || n === "" ? "" : Number(n).toLocaleString("en-IN");
 const lakh = n => n == null ? "" : n >= 100000 ? `₹${(n / 100000).toFixed(n % 100000 ? 1 : 0)} lakh` : `₹${fmt(n)}`;
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || !window.gsap;
-if (window.gsap) gsap.config({ nullTargetWarn: false }); // a college page often has no voices or meters to animate
+const calm = REDUCED || !window.gsap;
+if (window.gsap) { gsap.config({ nullTargetWarn: false }); gsap.registerPlugin(ScrollTrigger); }
 const q = new URLSearchParams(location.search);
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); });
 const shardOf = s => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 256, 0); // same as shard() in build.py
+const link = c => `college.html?c=${encodeURIComponent(c)}`;
+const ext = u => `href="${esc(/^https?:/.test(u) ? u : "http://" + u)}" rel="nofollow noopener" target="_blank"`;
+// search.json row: [code, name, district, state, type, naac grade, nirf tag, aka, university, management, courses, levels, josaa, mbbs]
+const R = { code: 0, name: 1, district: 2, state: 3, type: 4, grade: 5, nirf: 6, aka: 7, univ: 8, mgmt: 9, courses: 10, levels: 11, jo: 12, med: 13 };
+const LEVELS = { U: "Undergraduate", P: "Postgraduate", D: "Diploma", R: "Ph.D.", I: "Integrated", G: "PG diploma", C: "Certificate", M: "M.Phil." };
+const GRADES = ["A++", "A+", "A", "B++", "B+", "B", "C"];
 
-/* ---------- search (fuzzy: typos, short forms like IIT B, old city names) ---------- */
-let mini, rows, loading;
-const loadSearch = hint => loading ||= buildSearch(hint).catch(e => { loading = null; if (hint) hint.textContent = "The college list did not load. Check the connection and type again."; throw e; });
-async function buildSearch(hint) {
-  if (hint) hint.textContent = "Loading the list of colleges…";
-  rows = await getJSON("data/search.json");
+/* ---------- header and footer (one copy for every page) ---------- */
+const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="2" width="24" height="28" rx="4" fill="#A51C30"/><rect x="9" y="7" width="14" height="23" rx="1" fill="#FBF9F6"/><circle cx="19" cy="19" r="1.6" fill="#A51C30"/></svg>`;
+function chrome() {
+  const page = document.body.dataset.page;
+  $("#bar").innerHTML = `<div class="wrap"><a class="logo" href="index.html">${LOGO}<span><b>college<i>door</i></b><small>read · compare · choose</small></span></a>
+    ${page !== "home" && page !== "search" ? `<form class="search mini" id="find" role="search" action="search.html"><label for="q" class="sr">Search colleges</label>
+      <div class="box"><input id="q" name="q" type="search" autocomplete="off" placeholder="Search another college"><button>Search</button></div><ul class="results" role="listbox"></ul></form>` : ""}
+    <nav aria-label="Main"><a class="keep" href="search.html">Find a college</a><a href="index.html#where">States</a><a href="index.html#ranked">Rankings</a>
+      <a href="search.html?jo=1">JoSAA</a><a href="search.html?med=1">Medical</a><a href="index.html#guides">Guides</a></nav></div>`;
+  $("#foot").innerHTML = `<p class="top">Built by s1d labs from public government records</p>
+    <div class="wrap cols">
+      <div><a class="logo" href="index.html">${LOGO}<span><b>college<i>door</i></b><small>read · compare · choose</small></span></a>
+        <p style="margin:14px 0 0;max-width:30ch">Every college's official record in plain words, with what students say about it.</p></div>
+      <div><h4>Find</h4><ul><li><a href="search.html">Search colleges</a></li><li><a href="index.html#where">Browse by state</a></li><li><a href="index.html#ranked">NIRF ranking</a></li>
+        <li><a href="search.html?jo=1">JoSAA colleges</a></li><li><a href="search.html?med=1">Medical colleges</a></li></ul></div>
+      <div><h4>Read</h4><ul><li><a href="index.html#how">How to read a page</a></li><li><a href="index.html#guides">Before you choose</a></li></ul></div>
+      <div><h4>Sources</h4><ul><li><a href="https://aishe.gov.in/" rel="noopener">AISHE</a></li><li><a href="https://www.naac.gov.in/" rel="noopener">NAAC</a></li>
+        <li><a href="https://www.nirfindia.org/" rel="noopener">NIRF</a></li><li><a href="https://josaa.nic.in/" rel="noopener">JoSAA</a></li><li><a href="https://www.nmc.org.in/" rel="noopener">NMC</a></li>
+        <li><a href="https://www.ugc.gov.in/" rel="noopener">UGC</a></li><li><a href="https://www.reddit.com/" rel="noopener">Reddit</a> (student posts)</li></ul></div>
+    </div>
+    <div class="wrap fine">Figures are restated from the records each college filed with AISHE, NAAC, NIRF, JoSAA, NMC and UGC. A figure can be old or wrong.
+      Links between a record and a college are made by name where the source gives no AISHE code: each such link is an indicator. Student posts are opinions; usernames are not kept.
+      Nothing here is an official rating. Check anything important with the college before you pay.</div>`;
+  const form = $("#find");
+  if (form) wireSearch(form);
+}
+
+/* ---------- search: every college, every field (name, short forms, place, university, courses). Slower to open, finds more. ---------- */
+let mini, rows, opening;
+const STOP = new Set(["of", "and", "the", "for", "in", "at", "&"]);
+async function openSearch() {
+  rows ||= await getJSON("data/search.json");
   const m = new MiniSearch({
-    fields: ["name", "aka", "place", "code"], storeFields: [],
-    idField: "i",
-    processTerm: t => t.toLowerCase().replace(/[.'`]/g, "") || null,
-    searchOptions: { boost: { aka: 3, name: 2, code: 4 }, fuzzy: (t) => t.length > 3 ? 0.25 : 0, prefix: true, combineWith: "AND" }
+    idField: "i", fields: ["code", "name", "aka", "place", "univ", "courses", "type"], storeFields: [],
+    processTerm: t => { t = t.toLowerCase().replace(/[.'`]/g, ""); return t && !STOP.has(t) ? t : null; },
+    searchOptions: { boost: { code: 6, aka: 3, name: 3, place: 1.3, univ: .8, courses: .7, type: .6 }, fuzzy: t => t.length > 3 ? .25 : 0, prefix: true, combineWith: "AND" },
   });
-  await new Promise(r => setTimeout(r));
-  m.addAll(rows.map((r, i) => ({ i, code: r[0], name: r[1], place: `${r[2]} ${r[3]}`, aka: r[7] })));
-  if (hint) hint.textContent = `${fmt(rows.length)} colleges and universities. Spelling mistakes are fine.`;
+  const docs = rows.map((r, i) => ({ i, code: r[R.code], name: r[R.name], aka: r[R.aka], place: `${r[R.district]} ${r[R.state]}`, univ: r[R.univ], courses: r[R.courses], type: r[R.type] }));
+  for (let k = 0; k < docs.length; k += 4000) {   // in parts, so the loader keeps moving
+    m.addAll(docs.slice(k, k + 4000));
+    await new Promise(r => setTimeout(r));
+  }
   return mini = m;
 }
+const loadSearch = () => opening ||= openSearch().catch(e => { opening = null; throw e; });
 function find(text) {
   const t = text.trim();
   if (!t) return [];
   let hits = mini.search(t);
   if (!hits.length) hits = mini.search(t, { combineWith: "OR" });
-  // ranked colleges first when scores are close
-  return hits.slice(0, 60).map(h => ({ r: rows[h.id], s: h.score * (rows[h.id][6] ? 1.6 : 1) * (rows[h.id][5] ? 1.15 : 1) }))
-    .sort((a, b) => b.s - a.s).slice(0, 12).map(x => x.r);
+  return hits.map(h => ({ r: rows[h.id], i: h.id, match: h.match, s: h.score * (rows[h.id][R.nirf] ? 1.5 : 1) * (rows[h.id][R.grade] ? 1.15 : 1) })).sort((a, b) => b.s - a.s);
 }
+const tags = r => `${r[R.grade] ? `<span class="tag naac">NAAC ${esc(r[R.grade])}</span>` : ""}${r[R.nirf] ? `<span class="tag nirf">NIRF ${esc(r[R.nirf])}</span>` : ""}${r[R.jo] ? `<span class="tag jo">JoSAA</span>` : ""}${r[R.med] ? `<span class="tag med">MBBS</span>` : ""}`;
+const where = r => [r[R.district], r[R.state]].filter(Boolean).join(", ");
 function wireSearch(form) {
-  const input = $("input", form), list = $(".results", form), hint = $(".hint", form);
+  const input = $("input", form), list = $(".results", form);
   let sel = -1;
   const draw = () => {
-    const res = find(input.value);
+    const all = find(input.value), res = all.slice(0, 8);
     sel = -1;
-    list.innerHTML = res.map(r => `<li><a href="college.html?c=${encodeURIComponent(r[0])}">
-      <span class="n">${esc(r[1])}</span><span class="p">${esc([r[2], r[3]].filter(Boolean).join(", "))} · ${esc(r[0])}</span>
-      <span class="tags">${r[5] ? `<span class="tag naac">NAAC ${esc(r[5])}</span>` : ""}${r[6] ? `<span class="tag nirf">NIRF ${esc(r[6])}</span>` : ""}</span></a></li>`).join("");
-    if (input.value.trim() && !res.length) list.innerHTML = `<li><a><span class="n">No college matches “${esc(input.value)}”.</span><span class="p">Try the town, or the AISHE code (C-12345, U-0123).</span></a></li>`;
-    if (!calm && res.length) gsap.from(list.children, { y: -6, opacity: 0, duration: .25, stagger: .02, ease: "power2.out" });
+    list.innerHTML = res.map(({ r }) => `<li><a href="${link(r[R.code])}"><span class="n">${esc(r[R.name])}</span><span class="p">${esc(where(r))} · ${esc(r[R.code])}</span><span class="tags">${tags(r)}</span></a></li>`).join("")
+      + (all.length > res.length ? `<li><a class="all" href="search.html?q=${encodeURIComponent(input.value)}">See all ${fmt(all.length)} results</a></li>` : "");
+    if (input.value.trim() && !res.length) list.innerHTML = `<li><a><span class="n">No college matches “${esc(input.value)}”.</span><span class="p">Try the town, a course, or the AISHE code (C-12345, U-0123).</span></a></li>`;
   };
-  input.addEventListener("focus", () => loadSearch(hint).then(() => input.value && draw()), { once: false });
-  input.addEventListener("input", () => mini ? draw() : loadSearch(hint).then(draw));
+  const wait = () => { list.innerHTML = `<li><a><span class="n">Opening every college record…</span><span class="p">The first search takes a few seconds; then it is instant.</span></a></li>`; };
+  input.addEventListener("focus", () => { if (!mini) loadSearch().then(() => input.value && draw()).catch(() => {}); });
+  input.addEventListener("input", () => { if (mini) return draw(); wait(); loadSearch().then(draw, () => list.innerHTML = `<li><a><span class="n">The college list did not load. Check the connection and type again.</span></a></li>`); });
   input.addEventListener("keydown", e => {
-    const items = [...list.querySelectorAll("a[href]")];
+    const items = $$("a[href]", list);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       sel = Math.max(0, Math.min(items.length - 1, sel + (e.key === "ArrowDown" ? 1 : -1)));
       items.forEach((a, i) => a.setAttribute("aria-selected", i === sel));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      (items[Math.max(sel, 0)] || {}).click?.();
-    } else if (e.key === "Escape") list.innerHTML = "";
+    } else if (e.key === "Enter" && sel >= 0 && items[sel]) { e.preventDefault(); items[sel].click(); }
+    else if (e.key === "Escape") list.innerHTML = "";
   });
   document.addEventListener("click", e => { if (!form.contains(e.target)) list.innerHTML = ""; });
 }
 
 /* ---------- home ---------- */
+const TILES = [   // a tile map of India: [short, AISHE state name, column, row]
+  ["JK", "Jammu and Kashmir", 3, 0], ["LA", "Ladakh", 4, 0], ["CH", "Chandigarh", 2, 1], ["PB", "Punjab", 3, 1], ["HP", "Himachal Pradesh", 4, 1], ["UK", "Uttarakhand", 5, 1],
+  ["RJ", "Rajasthan", 2, 2], ["HR", "Haryana", 3, 2], ["DL", "Delhi", 4, 2], ["UP", "Uttar Pradesh", 5, 2], ["SK", "Sikkim", 7, 2], ["AR", "Arunachal Pradesh", 8, 2],
+  ["GJ", "Gujarat", 1, 3], ["MP", "Madhya Pradesh", 3, 3], ["CG", "Chhattisgarh", 4, 3], ["BR", "Bihar", 5, 3], ["WB", "West Bengal", 6, 3], ["AS", "Assam", 7, 3], ["NL", "Nagaland", 8, 3],
+  ["DD", "The Dadra and Nagar Haveli and Daman and Diu", 1, 4], ["MH", "Maharashtra", 2, 4], ["TG", "Telangana", 3, 4], ["OD", "Odisha", 4, 4], ["JH", "Jharkhand", 5, 4], ["ML", "Meghalaya", 7, 4], ["MN", "Manipur", 8, 4],
+  ["GA", "Goa", 2, 5], ["KA", "Karnataka", 3, 5], ["AP", "Andhra Pradesh", 4, 5], ["TR", "Tripura", 7, 5], ["MZ", "Mizoram", 8, 5],
+  ["LD", "Lakshadweep", 1, 6], ["KL", "Kerala", 3, 6], ["TN", "Tamil Nadu", 4, 6], ["PY", "Puducherry", 5, 6], ["AN", "Andaman and Nicobar Islands", 7, 6],
+];
+const STEPS = [[100, "#F6E3E5"], [1000, "#EDBFC5"], [3000, "#D9808C"], [6000, "#B83A4D"], [Infinity, "#7E1426"]];
 async function home() {
-  wireSearch($("#find"));
-  const [meta, states] = await Promise.all([getJSON("data/meta.json"), getJSON("data/states.json")]);
-  $("#facts").innerHTML = `<strong>${fmt(meta.colleges)}</strong> colleges and universities from AISHE. <strong>${fmt(meta.naac)}</strong> with a NAAC grade.
-    <strong>${fmt(meta.nirf)}</strong> in NIRF rankings. <strong>${fmt(meta.reddit_posts)}</strong> Reddit posts that name a college.`;
-  $("#board h2").textContent = `NIRF ${meta.top_year}, overall: the top ten`;
-  $("#board ol").innerHTML = meta.top.map(t => `<li><span class="r">${t.rank}</span>
-    <a href="${t.code ? `college.html?c=${encodeURIComponent(t.code)}` : "#"}">${esc(t.name)}</a><span class="s">${esc(t.city || "")}</span></li>`).join("");
-  const totals = Object.entries(states).map(([s, d]) => [s, Object.values(d).reduce((a, b) => a + b, 0)]).sort((a, b) => b[1] - a[1]);
-  const max = totals[0][1];
-  $("#states").innerHTML = totals.map(([s, n]) => `<li><a href="state.html?s=${encodeURIComponent(s)}"><span class="nm">${esc(s)}</span>
-    <span class="ct">${fmt(n)}</span><span class="ln" style="width:${Math.max(2, 100 * n / max)}%"></span></a></li>`).join("");
+  const first = !sessionStorage.getItem("opened");
+  const work = Promise.all([getJSON("data/meta.json"), getJSON("data/states.json"), getJSON(`data/c/${shardOf("U-0592")}.json`).catch(() => ({})),
+    first ? loadSearch() : null]);
+  const [meta, states, exShard] = await (first ? boot(work, "Opening every college record") : work);
+  sessionStorage.setItem("opened", "1");
+  $("#facts").innerHTML = [[meta.colleges, "colleges and universities"], [meta.naac, "with a NAAC grade"], [meta.nirf, "in NIRF rankings"],
+    [meta.josaa, "with JoSAA cutoffs"], [meta.reddit_posts, "student posts"]].map(([n, t]) => `<li><b>${fmt(n)}</b>${t}</li>`).join("");
+
+  // example sheet: real figures of MAKAUT from its shard (the pen note comes from its two NAAC reports)
+  const ex = exShard["U-0592"];
+  if (ex) {
+    $("#ex-naac").textContent = ex.naac ? `${ex.naac.grade} (${ex.naac.date})` : "no grade";
+    if (ex.programs.length) $("#ex-courses").textContent = `${ex.programs.length} courses`;
+    else { $("#ex-courses").textContent = ex.type || "University"; $("#ex-courses").previousElementSibling.textContent = "Type"; }
+    const mk = (ex.placements_other || []).filter(x => x.src === "makaut").sort((a, b) => b.year - a.year)[0];
+    $("#ex-placed").textContent = mk ? `${mk.placed} students` : "–";
+    // a plain question from a student, not an insult: this note is the first thing a visitor reads
+    const v = (ex.reddit || []).find(p => p.role === "about" && /\?$/.test(p.title || "") && p.title.length < 110 && !/sh[i1*]e?t|f[u*]ck|worst|scam|hell/i.test(p.title));
+    if (v) { $("#ex-quote").textContent = `“${v.title}”`; $("#ex-who").textContent = `a student · r/${v.sub}`; }
+  }
+
+  // tile map and list
+  const total = s => Object.values(states[s] || {}).reduce((a, b) => a + b, 0);
+  $("#tilemap").innerHTML = TILES.map(([k, s, c, r]) => {
+    const n = total(s), step = STEPS.findIndex(([m]) => n < m);
+    return `<a href="state.html?s=${encodeURIComponent(s)}" style="grid-column:${c + 1};grid-row:${r + 1};background:${STEPS[step][1]}" class="${step >= 3 ? "dark" : ""}" title="${esc(s)}: ${fmt(n)} colleges">${k}</a>`;
+  }).join("");
+  $("#scale").innerHTML = `<span>Colleges per state:</span>` + ["under 100", "100–999", "1,000–2,999", "3,000–5,999", "6,000 and more"].map((t, i) => `<span><i style="background:${STEPS[i][1]}"></i>${t}</span>`).join("");
+  $("#states").innerHTML = Object.keys(states).map(s => [s, total(s)]).sort((a, b) => b[1] - a[1])
+    .map(([s, n]) => `<li><a href="state.html?s=${encodeURIComponent(s)}">${esc(s.replace(/^The /, ""))}<span>${fmt(n)}</span></a></li>`).join("");
+
+  $("#board-h").textContent = `NIRF ${meta.top_year}, overall: the top ten`;
+  $("#board").innerHTML = meta.top.map(t => `<li><span class="r">${t.rank}</span><div><a href="${t.code ? link(t.code) : "#"}">${esc(t.name)}</a><small>${esc(t.city || "")}</small></div><span class="s">score ${t.score ?? ""}</span></li>`).join("");
+
+  const url = location.origin + location.pathname.replace(/index\.html$/, ""), text = $("#share-text").textContent + " " + url;
+  $("#share-btns").innerHTML = `<a class="btn" href="https://wa.me/?text=${encodeURIComponent(text)}" rel="noopener" target="_blank">WhatsApp</a>
+    <a class="btn" href="https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent($("#share-text").textContent)}" rel="noopener" target="_blank">Telegram</a>
+    <a class="btn" href="https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}" rel="noopener" target="_blank">X</a>
+    <a class="btn" href="mailto:?subject=${encodeURIComponent("Check the college before counselling")}&body=${encodeURIComponent(text)}">Email</a>
+    <button class="btn" id="copy">Copy link</button>`;
+  $("#copy").addEventListener("click", e => navigator.clipboard?.writeText(url).then(() => e.target.textContent = "Link copied"));
+
   if (calm) return;
-  // the one orchestrated moment: the ranking is posted onto the board, one slip at a time
-  const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-  tl.from(".hero h1", { y: 24, opacity: 0, duration: .7 })
-    .from(".hero .lede, #find", { y: 14, opacity: 0, duration: .5, stagger: .08 }, "-=.35")
-    .from("#board", { opacity: 0, y: 20, duration: .5 }, "-=.3")
-    .from("#board li", { opacity: 0, y: -26, rotation: () => gsap.utils.random(-5, 5), duration: .5, stagger: .07, ease: "back.out(1.6)" }, "-=.1")
-    .from("#facts", { opacity: 0, duration: .5 }, "-=.3");
-  gsap.registerPlugin(ScrollTrigger);
-  gsap.from("#states .ln", { scaleX: 0, duration: .9, ease: "power2.out", stagger: .015, scrollTrigger: { trigger: "#states", start: "top 80%" } });
+  // one orchestrated moment on load: the headline, the search, then the record sheet is filled in and the note is stuck on
+  gsap.timeline({ defaults: { ease: "power3.out" } })
+    .from(".hero .hand, .hero h1", { y: 22, opacity: 0, duration: .7, stagger: .08 })
+    .from(".hero .lede, #find, .hero .hint, .hero .or", { y: 12, opacity: 0, duration: .45, stagger: .06 }, "-=.35")
+    .from(".example .sheet", { y: 26, opacity: 0, duration: .6 }, "-=.4")
+    .from("#ex-rows > *", { opacity: 0, x: -8, duration: .3, stagger: .07 }, "-=.25")
+    .from(".example .pen", { clipPath: "inset(0 100% 0 0)", duration: .6, ease: "none" })
+    .from("#ex-note", { y: -40, rotation: -10, opacity: 0, duration: .5, ease: "back.out(1.7)" }, "-=.1")
+    .from("#facts li", { opacity: 0, y: 8, duration: .35, stagger: .05 }, "-=.3");
+  gsap.from("#tilemap a", { scale: 0, opacity: 0, duration: .4, ease: "back.out(2)", stagger: { each: .02, from: "center" }, scrollTrigger: { trigger: "#tilemap", start: "top 80%" } });
+  gsap.from("#board li", { opacity: 0, y: -18, rotation: () => gsap.utils.random(-3, 3), duration: .45, stagger: .06, ease: "back.out(1.5)", scrollTrigger: { trigger: "#board", start: "top 80%" } });
+}
+
+/* ---------- search page: every field, with filters ---------- */
+async function search() {
+  const text = q.get("q") || "";
+  $("#q").value = text;
+  const stop = loading($("#wait"), "Opening every college record");
+  await loadSearch().finally(stop);
+  const base = text ? find(text) : rows.map((r, i) => ({ r, i, s: (r[R.nirf] ? 2 : 0) + (r[R.grade] ? 1 : 0) }));
+  if (!text) base.sort((a, b) => b.s - a.s || a.r[R.name].localeCompare(b.r[R.name]));
+  const count = (key, f = r => r[key]) => { const c = {}; base.forEach(({ r }) => { const v = f(r); if (v) c[v] = (c[v] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); };
+  const opt = (name, label, list, sel) => `<label>${label}<select name="${name}"><option value="">Any</option>${list.map(([v, n]) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(v)} (${fmt(n)})</option>`).join("")}</select></label>`;
+  $("#facets").innerHTML = opt("state", "State", count(R.state), q.get("state")) + opt("type", "Type", count(R.type).slice(0, 40), q.get("type"))
+    + opt("mgmt", "Management", count(R.mgmt), q.get("mgmt"))
+    + `<label>NAAC grade<select name="grade"><option value="">Any</option><option value="*" ${q.get("grade") === "*" ? "selected" : ""}>Any grade</option>${GRADES.map(g => `<option ${q.get("grade") === g ? "selected" : ""}>${g}</option>`).join("")}</select></label>`
+    + `<label>Course level<select name="level"><option value="">Any</option>${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}" ${q.get("level") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
+    + `<label>Also in<select name="also"><option value="">Any list</option>${[["nirf", "NIRF ranking"], ["jo", "JoSAA (IIT, NIT, IIIT)"], ["med", "NMC (MBBS)"]].map(([k, v]) => `<option value="${k}" ${(q.get("also") === k || q.get(k)) ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
+  const F = () => Object.fromEntries($$("select", $("#facets")).map(s => [s.name, s.value]));
+  let shown = 0, list = [];
+  const keep = (r, f) => (!f.state || r[R.state] === f.state) && (!f.type || r[R.type] === f.type) && (!f.mgmt || r[R.mgmt] === f.mgmt)
+    && (!f.grade || (f.grade === "*" ? !!r[R.grade] : r[R.grade] === f.grade)) && (!f.level || r[R.levels].includes(f.level))
+    && (!f.also || (f.also === "nirf" ? !!r[R.nirf] : f.also === "jo" ? !!r[R.jo] : !!r[R.med]));
+  const why = h => { if (!h.match) return ""; const f = new Set(Object.values(h.match).flat()); f.delete("name"); f.delete("code");
+    const words = { aka: "short name", place: "place", univ: "university", courses: "course", type: "type" }; const w = [...f].map(x => words[x]).filter(Boolean);
+    return w.length ? `<span class="why">matched on ${w.join(", ")}</span>` : ""; };
+  const more = () => {
+    const part = list.slice(shown, shown + 50);
+    $("#hits").insertAdjacentHTML("beforeend", part.map(h => { const r = h.r; return `<li><a href="${link(r[R.code])}"><span class="n">${esc(r[R.name])}</span>
+      <span class="p">${esc(where(r))} · ${esc(r[R.type])}${r[R.univ] ? ` · ${esc(r[R.univ])}` : ""} · ${esc(r[R.code])}</span>${why(h)}<span class="tags">${tags(r)}</span></a></li>`; }).join(""));
+    shown += part.length;
+    $("#more").innerHTML = shown < list.length ? `<button class="btn" id="mb">Show 50 more of ${fmt(list.length - shown)}</button>` : "";
+    $("#mb")?.addEventListener("click", more);
+  };
+  const draw = () => {
+    const f = F();
+    list = base.filter(h => keep(h.r, f));
+    shown = 0; $("#hits").innerHTML = "";
+    $("#count").textContent = `${fmt(list.length)} ${list.length === 1 ? "college" : "colleges"}${text ? ` for “${text}”` : ""}.`;
+    $("#sh").textContent = text ? `Colleges for “${text}”` : "Search every college";
+    document.title = `${text || "Search colleges"} · collegedoor`;
+    more();
+    const p = new URLSearchParams({ ...(text ? { q: text } : {}), ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) });
+    history.replaceState(null, "", `search.html${p.size ? "?" + p : ""}`);
+  };
+  $("#facets").addEventListener("change", draw);
+  if (q.get("jo")) $("select[name=also]").value = "jo";
+  if (q.get("med")) $("select[name=also]").value = "med";
+  if (q.get("nirf")) $("select[name=also]").value = "nirf";
+  draw();
 }
 
 /* ---------- college ---------- */
+const spark = (vals, lowerIsBetter) => {
+  const pts = vals.map((v, i) => [i, v]).filter(([, v]) => v != null && !isNaN(v));
+  if (pts.length < 2) return "";
+  const ys = pts.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), w = 110, h = 26;
+  const X = i => 4 + (w - 8) * i / (vals.length - 1), Y = v => hi === lo ? h / 2 : lowerIsBetter ? 3 + (h - 6) * (v - lo) / (hi - lo) : h - 3 - (h - 6) * (v - lo) / (hi - lo);
+  const d = pts.map(([i, v], k) => `${k ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
+  const [li, lv] = pts.at(-1);
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" role="img" aria-label="${pts.map(p => p[1]).join(", ")}"><path d="${d}"/><circle cx="${X(li)}" cy="${Y(lv)}" r="2.6"/></svg>`;
+};
+const rankNum = v => { const n = parseInt(String(v ?? "").replace(/\D/g, ""), 10); return isNaN(n) ? null : n; };
+// table(["Name", "#Count"], rows html, tbody id): a "#" before a heading right-aligns that column
+const table = (head, body, tid = "") => `<div class="tbl"><table><thead><tr>${head.map(h => `<th${h.startsWith("#") ? ' class="num"' : ""}>${esc(h.replace(/^#/, ""))}</th>`).join("")}</tr></thead><tbody${tid ? ` id="${tid}"` : ""}>${body}</tbody></table></div>`;
+
 async function college() {
-  wireSearch($("#find"));
   const code = q.get("c") || "";
-  const shard = await getJSON(`data/c/${shardOf(code)}.json`).catch(() => ({}));
+  const stop = loading($("#record"), "Reading the college record");
+  const [shard, boards] = await Promise.all([getJSON(`data/c/${shardOf(code)}.json`).catch(() => ({})), getJSON("data/boards.json").catch(() => ({}))]).finally(stop);
   const c = shard[code];
-  if (!c) { $("main").innerHTML = `<div class="wrap head"><div><h1>No college with the code “${esc(code)}”.</h1><p class="where">Search for it by name above.</p></div></div>`; return; }
+  if (!c) { $("#head").innerHTML = `<div><h1>No college with the code “${esc(code)}”.</h1><p class="place">Search for it by name: <a href="search.html">all colleges</a>.</p></div>`; return; }
   document.title = `${c.name} · collegedoor`;
-  const n = c.naac;
-  $("#head").innerHTML = `<div><h1>${esc(c.name)}</h1><p class="where">${esc([c.district, c.state].filter(Boolean).join(", "))}${c.est ? ` · since ${esc(c.est)}` : ""} · AISHE ${esc(c.code)}</p></div>
-    ${n ? `<div class="seal" title="NAAC grade, declared ${esc(n.date)}"><span class="l">NAAC</span><span class="g">${esc(n.grade)}</span><span class="l">CGPA ${esc(n.cgpa)}<br>cycle ${esc(n.cycle)}</span></div>`
+  const n = c.naac, ug = c.ugc, nm = c.nmc;
+  const ranked = c.nirf.filter(r => rankNum(r.rank) && r.category !== "Innovation");
+  const best = ranked.length ? ranked.filter(r => r.year === Math.max(...ranked.map(x => x.year))).sort((a, b) => (a.category !== "Overall") - (b.category !== "Overall") || rankNum(a.rank) - rankNum(b.rank))[0] : null;
+  const seats = c.programs.reduce((a, p) => a + (p.intake || 0), 0);
+
+  $("#crumbs").innerHTML = `<a href="index.html">Home</a> › <a href="state.html?s=${encodeURIComponent(c.state)}">${esc(c.state.replace(/^The /, ""))}</a> › ${esc(c.district || "")}`;
+  $("#head").innerHTML = `<div><h1>${esc(c.name)}</h1><p class="place">${esc([c.district, c.state.replace(/^The /, "")].filter(Boolean).join(", "))}${c.est ? ` · established ${esc(c.est)}` : ""}</p>
+      <div class="chips"><span class="tag">${esc(c.type || c.kind)}</span>${c.mgmt ? `<span class="tag">${esc(c.mgmt)}</span>` : ""}${n ? `<span class="tag naac">NAAC ${esc(n.grade)}</span>` : ""}
+      ${best ? `<span class="tag nirf">NIRF ${best.year} ${esc(best.category)} #${esc(best.rank)}</span>` : ""}${ug ? `<span class="tag">UGC ${esc(ug.status)}</span>` : ""}
+      ${c.josaa.length ? `<span class="tag jo">JoSAA</span>` : ""}${nm ? `<span class="tag med">MBBS ${fmt(nm.seats)} seats</span>` : ""}<span class="tag">AISHE ${esc(c.code)}</span></div>
+      <div class="btns" style="margin-top:14px">${c.web ? `<a class="btn main" ${ext(c.web)}>Official website</a>` : ""}<button class="btn" id="share">Share this page</button></div></div>
+    ${n ? `<div class="seal" title="NAAC grade, declared ${esc(n.date)}"><span class="l">NAAC</span><span class="g">${esc(n.grade)}</span><span class="l">CGPA ${esc(n.cgpa)}<br>${esc(n.date)}</span></div>`
         : `<div class="seal none"><span class="l">NAAC</span><span class="g">no grade</span><span class="l">in the 2025 list</span></div>`}`;
+  $("#share").addEventListener("click", e => (navigator.share ? navigator.share({ title: c.name, url: location.href }) : navigator.clipboard.writeText(location.href).then(() => e.target.textContent = "Link copied")).catch(() => {}));
+
+  const S = [];   // [id, title, html]
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : "";
-  const web = c.web ? `<a href="${/^https?:/.test(c.web) ? "" : "http://"}${esc(c.web)}" rel="nofollow noopener">${esc(c.web.replace(/^https?:\/\//, ""))}</a>` : "";
-  let html = `<h2>Official record</h2><p class="src">From AISHE, the Ministry of Education's yearly survey. The college fills it in itself.</p><dl>
-    ${row("Type", esc(c.type))}${row("Management", esc(c.mgmt))}${row("Area", esc(c.location))}
-    ${row("Affiliated to", c.university ? `${c.university_code ? `<a href="college.html?c=${encodeURIComponent(c.university_code)}">${esc(c.university)}</a>` : esc(c.university)}${c.university_type ? ` (${esc(c.university_type)})` : ""}` : "")}
-    ${row("Address", esc(c.address))}${row("Website", web)}${row("Established", esc(c.est))}</dl>`;
 
-  // rankings
-  html += `<h2>NIRF ranking</h2><p class="src">National Institutional Ranking Framework, Ministry of Education.</p>`;
-  html += c.nirf.length ? `<table><thead><tr><th>Year</th><th>List</th><th class="num">Rank</th><th class="num">Score</th><th></th></tr></thead><tbody>
-    ${c.nirf.map(r => `<tr><td>${r.year}</td><td>${esc(r.category)}</td><td class="num">${esc(r.rank)}</td><td class="num">${r.score ?? ""}</td>
-    <td>${r.pdf ? `<a href="${esc(r.pdf)}" rel="noopener">data file</a>` : ""}</td></tr>`).join("")}</tbody></table>`
-    : `<p class="empty">Not in the NIRF lists we hold (2018 to 2025, ranked institutions only).</p>`;
+  // overview: key numbers and the record sheet
+  const keys = [[c.programs.length || null, "courses in AISHE"], [seats || null, "seats a year (intake)"], [n ? n.grade : null, `NAAC grade${n ? ", " + n.date : ""}`],
+    [best ? "#" + best.rank : null, best ? `NIRF ${best.year}, ${best.category}` : ""], [nm ? nm.seats : null, "MBBS seats (NMC)"], [c.josaa.length || null, "JoSAA programme lines"]].filter(k => k[0] != null);
+  S.push(["overview", "Overview", `${keys.length ? `<div class="keys">${keys.map(([v, t]) => `<div class="key"><b>${typeof v === "number" ? fmt(v) : esc(v)}</b><span>${esc(t)}</span></div>`).join("")}</div>` : ""}
+    <div class="record"><div class="top"><span class="stamp">AISHE record · ${esc(c.code)}</span><span class="small muted">filled in by the college</span></div><dl>
+    ${row("Name", esc(c.name))}${row("Type", esc(c.type))}${row("Management", esc(c.mgmt))}${row("Established", esc(c.est))}${row("Area", esc(c.location))}
+    ${row("Affiliated to", c.university ? `${c.university_code ? `<a href="${link(c.university_code)}">${esc(c.university)}</a>` : esc(c.university)}${c.university_type ? ` (${esc(c.university_type)})` : ""}` : "")}
+    ${row("Address", esc(c.address))}${row("District, state", esc([c.district, c.state].filter(Boolean).join(", ")))}
+    ${row("Website", c.web ? `<a ${ext(c.web)}>${esc(c.web.replace(/^https?:\/\//, ""))}</a>` : "")}
+    ${row("NAAC", n ? `Grade ${esc(n.grade)}, CGPA ${esc(n.cgpa)}, cycle ${esc(n.cycle)}, declared ${esc(n.date)}` : "No grade in the NAAC list of 14 August 2025")}
+    ${row("UGC", ug ? `${esc(ug.status)}${ug.upto ? `, teaching up to ${esc(ug.upto)}` : ""}${ug.govt ? `, ${esc(ug.govt)}` : ""} <span class="small muted">(matched by name)</span>` : "")}
+    ${row("Medical (NMC)", nm ? `${fmt(nm.seats)} MBBS seats, since ${esc(nm.since)} <span class="small muted">(matched by name)</span>` : "")}
+    ${row("AISHE code", esc(c.code))}</dl></div>`]);
 
-  // placements: latest NIRF data file with placement rows
-  const withP = c.nirf.find(r => r.placement && Object.keys(r.placement).length);
-  html += `<h2>Placements</h2>`;
+  // courses
+  if (c.programs.length) {
+    const lv = [...new Set(c.programs.map(p => p.level).filter(Boolean))];
+    S.push(["courses", "Courses and seats", `<p class="src">From AISHE, ${c.programs.length} courses. Seats are the yearly intake the college reported.</p>
+      <div class="filter"><input id="cf" type="search" placeholder="Filter courses (e.g. computer, B.Pharm)"><button class="pill" aria-pressed="true" data-l="">All ${c.programs.length}</button>
+      ${lv.map(l => `<button class="pill" aria-pressed="false" data-l="${esc(l)}">${esc(l)} ${c.programs.filter(p => p.level === l).length}</button>`).join("")}</div>
+      ${table(["Programme", "Subject", "Level", "#Seats", "#Years", "Mode"], "", "cbody")}`]);
+  } else S.push(["courses", "Courses and seats", `<p class="empty">${c.programs_note ? esc(c.programs_note) : "The course list of this college is not collected yet. AISHE gives it for about one college in seven so far."}</p>`]);
+
+  // admission
+  const st = boards[c.state] || boards[c.state.replace(/^The /, "")] || {};
+  const how = [];
+  if (c.josaa.length) how.push(`<li><b>JoSAA</b> counselling, after JEE Main or JEE Advanced. Closing ranks are below. <a href="https://josaa.nic.in/" rel="noopener" target="_blank">josaa.nic.in</a></li>`);
+  if (nm) how.push(`<li><b>NEET-UG</b> for MBBS. The Medical Counselling Committee runs the all-India quota (<a href="https://mcc.nic.in/" rel="noopener" target="_blank">mcc.nic.in</a>); the state runs the state quota.</li>`);
+  if (c.university && c.kind === "colleges") how.push(`<li>An affiliated college: admission rules come from the state and from ${c.university_code ? `<a href="${link(c.university_code)}">${esc(c.university)}</a>` : esc(c.university)}.</li>`);
+  S.push(["admission", "Admission", `<p class="src">How seats here are filled, and the official bodies of ${esc(c.state.replace(/^The /, ""))} that publish lists, cutoffs and fees.</p>
+    ${how.length ? `<ul>${how.join("")}</ul>` : ""}
+    ${Object.keys(st).length ? `<h3>Official bodies in ${esc(c.state.replace(/^The /, ""))}</h3>${table(["Body", "What the page holds"], Object.entries(st).map(([k, u]) => { const [b, ...w] = k.split(": "); return `<tr><td><a ${ext(u)}>${esc(b)}</a></td><td>${esc(w.join(": "))}</td></tr>`; }).join(""))}` : `<p class="empty">No state body link found for this state yet.</p>`}`]);
+
+  // cutoffs
+  if (c.josaa.length) {
+    const years = [...new Set(c.josaa.flatMap(r => Object.keys(r.open)))].sort();
+    const insts = [...new Set(c.josaa.map(r => r.institute))];
+    const quotas = [...new Set(c.josaa.map(r => r.quota))];
+    S.push(["cutoffs", "Cutoffs (JoSAA closing ranks)", `<p class="src">Closing rank of the last round, gender-neutral seats, from JoSAA ${years[0]} to ${years.at(-1)}. A lower rank is harder to get. The line shows the OPEN closing rank over the years (up = harder).</p>
+      <div class="filter"><input id="jf" type="search" placeholder="Filter programmes (e.g. computer)">${quotas.length > 1 ? quotas.map((x, i) => `<button class="pill" aria-pressed="${i ? "false" : "true"}" data-q="${esc(x)}">${esc({ AI: "All India", HS: "Home state", OS: "Other state" }[x] || x)}</button>`).join("") : ""}</div>
+      ${table([...(insts.length > 1 ? ["Institute"] : []), "Programme", "Year", "#OPEN", "#EWS", "#OBC-NCL", "#SC", "#ST", "OPEN over the years"], "", "jbody")}
+      <p class="src" style="margin-top:8px">“P” after a rank: a preparatory-course rank. Source: <a href="https://josaa.nic.in/" rel="noopener" target="_blank">JoSAA</a>. The institute name was matched to this college by name.</p>`]);
+  }
+
+  // placements
+  let ph = "";
+  const withP = c.nirf.find(r => r.placement && Object.values(r.placement).some(l => (l || []).some(x => x.graduating)));
   if (withP) {
-    html += `<p class="src">What the college reported to NIRF ${withP.year} (${esc(withP.category)}). Median salary is per year.</p>`;
+    ph += `<p class="src">What the college reported to NIRF ${withP.year} (${esc(withP.category)}). Median salary is per year, of those placed. <a href="${esc(withP.pdf || "#")}" rel="noopener" target="_blank">NIRF data file</a></p>`;
     for (const [prog, list] of Object.entries(withP.placement)) {
       const rowsP = (list || []).filter(x => x.graduating);
       if (!rowsP.length) continue;
-      const last = rowsP[rowsP.length - 1];
-      const pct = v => last.graduating ? Math.min(100, 100 * (v || 0) / last.graduating) : 0;
-      html += `<div class="place"><h3>${esc(prog.replace(/\[|\]/g, ""))}, batch of ${esc(last.graduation_year)}</h3>
+      const last = rowsP.at(-1), pct = v => last.graduating ? Math.min(100, 100 * (v || 0) / last.graduating) : 0;
+      ph += `<div class="place"><h3>${esc(prog.replace(/\[|\]/g, ""))}, batch of ${esc(last.graduation_year)}</h3>
         ${last.median_salary ? `<div class="salary">${lakh(last.median_salary)}</div><p class="src">median salary of those placed</p>` : ""}
         <div class="meter"><span>Placed</span><span class="track"><span class="fill" style="width:${pct(last.placed)}%"></span></span><span class="v">${fmt(last.placed)} of ${fmt(last.graduating)}</span></div>
         <div class="meter"><span>Higher studies</span><span class="track"><span class="fill hs" style="width:${pct(last.higher_studies)}%"></span></span><span class="v">${fmt(last.higher_studies)}</span></div>
-        ${rowsP.length > 1 ? `<details class="more"><summary>Earlier batches</summary><table><thead><tr><th>Batch</th><th class="num">Graduating</th><th class="num">Placed</th><th class="num">Higher studies</th><th class="num">Median salary</th></tr></thead><tbody>
-          ${rowsP.map(x => `<tr><td>${esc(x.graduation_year)}</td><td class="num">${fmt(x.graduating)}</td><td class="num">${fmt(x.placed)}</td><td class="num">${fmt(x.higher_studies)}</td><td class="num">${lakh(x.median_salary)}</td></tr>`).join("")}
-        </tbody></table></details>` : ""}</div>`;
+        ${rowsP.length > 1 ? `<details class="more"><summary>All ${rowsP.length} batches</summary>${table(["Batch", "#Graduating", "#Placed", "#Higher studies", "#Median salary"],
+          rowsP.map(x => `<tr><td>${esc(x.graduation_year)}</td><td class="num">${fmt(x.graduating)}</td><td class="num">${fmt(x.placed)}</td><td class="num">${fmt(x.higher_studies)}</td><td class="num">${lakh(x.median_salary)}</td></tr>`).join(""))}</details>` : ""}</div>`;
     }
   }
   const other = c.placements_other || [];
   for (const w of other.filter(x => x.src === "wbjeeb")) {
-    html += `<div class="place"><h3>West Bengal JEE Board profile</h3><p class="src">The institute gave these figures to WBJEEB. WBJEEB does not check them. <a href="${esc(w.url)}" rel="noopener">Profile file</a></p>
-      <table><thead><tr><th>Year</th><th class="num">Placed (campus)</th><th class="num">Highest pay</th><th class="num">Average pay</th></tr></thead><tbody>
-      ${w.rows.map(r => `<tr><td>${esc(r.year)}</td><td class="num">${r.placed_pct != null ? r.placed_pct + "%" : ""}</td><td class="num">${r.max_ctc_rs ? lakh(r.max_ctc_rs) : esc(r.max_ctc_text || "")}</td><td class="num">${r.avg_ctc_rs ? lakh(r.avg_ctc_rs) : esc(r.avg_ctc_text || "")}</td></tr>`).join("")}</tbody></table>
-      ${w.fees_sem_rs && w.fees_sem_rs.length ? `<p class="src">Fees per semester (₹): ${w.fees_sem_rs.map(fmt).join(", ")}</p>` : ""}</div>`;
+    ph += `<div class="place"><h3>West Bengal JEE Board profile</h3><p class="src">The institute gave these figures to WBJEEB. WBJEEB does not check them. <a href="${esc(w.url)}" rel="noopener" target="_blank">Profile file</a></p>
+      ${table(["Year", "#Placed (campus)", "#Highest pay", "#Average pay"], w.rows.map(r => `<tr><td>${esc(r.year)}</td><td class="num">${r.placed_pct != null ? r.placed_pct + "%" : ""}</td><td class="num">${r.max_ctc_rs ? lakh(r.max_ctc_rs) : esc(r.max_ctc_text || "")}</td><td class="num">${r.avg_ctc_rs ? lakh(r.avg_ctc_rs) : esc(r.avg_ctc_text || "")}</td></tr>`).join(""))}
+      ${w.fees_sem_rs && w.fees_sem_rs.length ? `<p class="src" style="margin-top:8px">Fees per semester (₹): ${w.fees_sem_rs.map(fmt).join(", ")}</p>` : ""}</div>`;
   }
   const hs = other.filter(x => x.src === "hstes");
   if (hs.length) {
     const latest = [...new Set(hs.map(x => x.session))].sort().at(-2) || hs[0].session;   // the last session is often still studying
-    const show = hs.filter(x => x.session === latest);
-    html += `<div class="place"><h3>Haryana HSTES, batch ${esc(latest)}</h3><p class="src">Placement figures the institute reported to the Haryana State Technical Education Society.</p>
-      <table><thead><tr><th>Course and branch</th><th class="num">Seats</th><th class="num">Eligible</th><th class="num">Placed</th><th class="num">Higher studies</th></tr></thead><tbody>
-      ${show.map(x => `<tr><td>${esc(x.course)}, ${esc(x.branch)}</td><td class="num">${fmt(x.intake)}</td><td class="num">${fmt(x.eligible)}</td><td class="num">${fmt(x.placed)}</td><td class="num">${fmt(x.higher_study)}</td></tr>`).join("")}</tbody></table></div>`;
+    ph += `<div class="place"><h3>Haryana HSTES, batch ${esc(latest)}</h3><p class="src">Placement figures the institute reported to the Haryana State Technical Education Society.</p>
+      ${table(["Course and branch", "#Seats", "#Eligible", "#Placed", "#Higher studies"], hs.filter(x => x.session === latest).map(x => `<tr><td>${esc(x.course)}, ${esc(x.branch)}</td><td class="num">${fmt(x.intake)}</td><td class="num">${fmt(x.eligible)}</td><td class="num">${fmt(x.placed)}</td><td class="num">${fmt(x.higher_study)}</td></tr>`).join(""))}</div>`;
   }
   const mk = other.filter(x => x.src === "makaut").sort((a, b) => b.year - a.year);
   if (mk.length) {
-    html += `<div class="place"><h3>Campus placement list of the university</h3><p class="src">Students of the university's own departments, from its yearly placement files. Pay is not given.</p>
-      <table><thead><tr><th>Year</th><th class="num">Students placed</th><th>Employers with most offers</th></tr></thead><tbody>
-      ${mk.map(x => `<tr><td><a href="${esc(x.url)}" rel="noopener">${x.year}</a></td><td class="num">${fmt(x.placed)}</td><td>${Object.entries(x.by_company).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${esc(k)} (${v})`).join(", ")}</td></tr>`).join("")}</tbody></table></div>`;
+    ph += `<div class="place"><h3>Campus placement list of the university</h3><p class="src">Students of the university's own departments, from its yearly placement files. Pay is not given.</p>
+      ${table(["Year", "#Students placed", "Employers with most offers"], mk.map(x => `<tr><td><a href="${esc(x.url)}" rel="noopener" target="_blank">${x.year}</a></td><td class="num">${fmt(x.placed)}</td><td>${Object.entries(x.by_company).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${esc(k)} (${v})`).join(", ")}</td></tr>`).join(""))}</div>`;
   }
-  if (!withP && !other.length) html += `<p class="empty">No placement figures yet. We collect them from NIRF data files, WBJEEB (West Bengal), HSTES (Haryana) and university lists.</p>`;
+  S.push(["placements", "Placements", ph || `<p class="empty">No placement figures yet. We collect them from NIRF data files, NAAC reports on college websites, WBJEEB (West Bengal), HSTES (Haryana) and university lists.</p>`]);
 
-  // programmes
-  html += `<h2>Courses</h2>`;
-  if (c.programs.length) {
-    const show = p => `<tr><td>${esc(p.programme)}</td><td>${esc(p.discipline)}</td><td class="num">${fmt(p.intake)}</td><td class="num">${p.years ?? ""}</td></tr>`;
-    html += `<p class="src">From AISHE ${c.programs.length} courses. Intake is the number of seats.</p><table><thead><tr><th>Programme</th><th>Subject</th><th class="num">Seats</th><th class="num">Years</th></tr></thead>
-      <tbody>${c.programs.slice(0, 12).map(show).join("")}</tbody></table>
-      ${c.programs.length > 12 ? `<details class="more"><summary>All ${c.programs.length} courses</summary><table><tbody>${c.programs.slice(12).map(show).join("")}</tbody></table></details>` : ""}`;
-  } else html += `<p class="empty">${c.programs_note ? esc(c.programs_note) : "Course list not collected yet for this college."}</p>`;
-  $("#record").innerHTML = html;
+  // rankings
+  if (c.nirf.length) {
+    const cats = [...new Set(c.nirf.map(r => r.category))];
+    S.push(["rankings", "Rankings", `<p class="src">National Institutional Ranking Framework, Ministry of Education. The line shows the rank over the years (up = better).</p>
+      ${table(["List", "Latest", "#Rank", "#Score", "Over the years", ""], cats.map(cat => {
+        const l = c.nirf.filter(r => r.category === cat).sort((a, b) => a.year - b.year), last = l.at(-1);
+        return `<tr><td>${esc(cat)}</td><td>${last.year}</td><td class="num">${esc(last.rank)}</td><td class="num">${last.score ?? ""}</td><td>${spark(l.map(r => rankNum(r.rank)), true)}</td>
+          <td>${last.pdf ? `<a href="${esc(last.pdf)}" rel="noopener" target="_blank">data file</a>` : ""}</td></tr>`; }).join(""))}
+      <details class="more"><summary>Every year</summary>${table(["Year", "List", "#Rank", "#Score"], c.nirf.map(r => `<tr><td>${r.year}</td><td>${esc(r.category)}</td><td class="num">${esc(r.rank)}</td><td class="num">${r.score ?? ""}</td></tr>`).join(""))}</details>`]);
+  } else S.push(["rankings", "Rankings", `<p class="empty">Not in the NIRF lists of 2018 to 2025. NIRF ranks only the institutions that take part.</p>`]);
 
-  // voices
+  // medical
+  if (nm) S.push(["medical", "Medical seats (NMC)", `<p class="src">National Medical Commission college list${nm.updated ? `, updated ${esc(nm.updated)}` : ""}. NMC's name for the college: ${esc(nm.name)}.</p>
+    <div class="keys"><div class="key"><b>${fmt(nm.seats)}</b><span>MBBS seats</span></div><div class="key"><b>${esc(nm.since || "")}</b><span>MBBS since</span></div><div class="key"><b>${esc(nm.mgmt || "")}</b><span>management (NMC)</span></div></div>
+    ${nm.status ? `<p class="small">${esc(nm.status)}</p>` : ""}
+    ${c.nmc_pg.length ? `<h3>Postgraduate medical seats</h3>${table(["Course", "Type", "#Seats"], c.nmc_pg.map(p => `<tr><td>${esc(p.course)}</td><td>${esc(p.type)}</td><td class="num">${fmt(p.seats)}</td></tr>`).join(""))}` : ""}`]);
+
+  // nearby
+  if (c.near && c.near.list.length) S.push(["nearby", `Other colleges in ${c.district || "this district"}`, `<p class="src">${fmt(c.near.n)} colleges in this district in AISHE. Ranked and graded ones first.</p>
+    <ul class="nearby">${c.near.list.map(([k, nm2, g, t]) => `<li><a href="${link(k)}">${esc(nm2)}<small>${esc(t)}${g ? ` · NAAC ${esc(g)}` : ""}</small></a></li>`).join("")}</ul>
+    <p style="margin-top:12px"><a href="state.html?s=${encodeURIComponent(c.state)}#d-${encodeURIComponent(c.district)}">All colleges in ${esc(c.district)}</a></p>`]);
+
+  S.push(["sources", "Sources", `<ul class="small">
+    <li>AISHE (All India Survey on Higher Education), Ministry of Education: name, type, address, courses and seats.</li>
+    <li>NAAC list of accredited institutions, 14 August 2025: grade, CGPA, cycle, date.</li>
+    <li>NIRF 2017 to 2025: ranks, scores and the data file each institution sent (placements, salaries, intake).</li>
+    <li>JoSAA opening and closing ranks 2016 to 2025; NMC college lists; UGC lists of 2(f) and 12B institutions; WBJEEB, HSTES and university placement files.</li>
+    <li>Records that carry no AISHE code are joined by name: each such join is an indicator, not a certain link. Something wrong? Tell the college, and tell us.</li></ul>`]);
+
+  // students say: a section before "nearby"; 8 notes first, the rest behind a button
   const v = c.reddit;
   const mark = (text, m) => m && m.length >= 3 ? esc(text).replace(new RegExp(`(${esc(m).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"), "<mark>$1</mark>") : esc(text);
-  $("#voices").innerHTML = `<h2>What students say</h2>
-    <p class="note">Reddit posts that talk about this college, read and sorted by an AI model: posts about the college first, then comparisons, then mentions. A link can be wrong. Usernames are not kept.</p>
-    ${v.length ? v.map(p => `<article class="voice"><h3><a href="${esc(p.url)}" rel="nofollow noopener">${mark(p.title, p.match)}</a></h3>
+  const note = p => `<article class="voice"><h3><a href="${esc(p.url)}" rel="nofollow noopener" target="_blank">${mark(p.title, p.match)}</a></h3>
       ${p.text ? `<p>${mark(p.text.length >= 420 ? p.text + "…" : p.text, p.match)}</p>` : ""}
-      <div class="m"><span class="role">${{about: "About this college", compare: "Compares it with others", mention: "Mentions it"}[p.role] || ""}</span><span>r/${esc(p.sub)}</span><span>${new Date(p.t * 1000).toLocaleDateString("en-IN", { year: "numeric", month: "short" })}</span>
-      <span>${fmt(p.score)} votes</span><span>${fmt(p.comments)} comments</span></div></article>`).join("")
-      + (c.reddit_total > v.length ? `<p class="note">Showing the ${v.length} posts with most votes of ${c.reddit_total}.</p>` : "")
-    : `<p class="empty">No Reddit post in our sample names this college yet.</p>`}`;
+      <div class="m"><span class="role">${{ about: "about this college", compare: "compares it", mention: "mentions it" }[p.role] || ""}</span><span>r/${esc(p.sub)}</span><span>${new Date(p.t * 1000).toLocaleDateString("en-IN", { year: "numeric", month: "short" })}</span>
+      <span>${fmt(p.score)} votes</span><span>${fmt(p.comments)} comments</span></div></article>`;
+  const say = ["say", "What students say", `<p class="vnote">Reddit posts that name this college, sorted by an AI model: posts about it first, then comparisons, then mentions. A link can be wrong. Usernames are not kept.</p>
+    ${v.length ? `<div class="notes">${v.slice(0, 8).map(note).join("")}</div>`
+      + (v.length > 8 ? `<div class="notes" id="vrest" hidden>${v.slice(8).map(note).join("")}</div><button class="pill" id="allv" type="button">Show all ${v.length} posts</button>` : "")
+      + (c.reddit_total > v.length ? `<p class="vnote">The ${v.length} posts with most votes of ${c.reddit_total}.</p>` : "")
+    : `<p class="empty">No Reddit post in our sample names this college yet.</p>`}`];
+  const at = S.findIndex(x => x[0] === "nearby" || x[0] === "sources");
+  S.splice(at, 0, say);
+
+  $("#record").innerHTML = S.map(([id, t, h]) => `<section class="sec${id === "say" ? " voices" : ""}" id="${id}"><h2>${esc(t)}</h2>${h}</section>`).join("");
+  const allv = $("#allv");
+  if (allv) allv.onclick = () => { $("#vrest").hidden = false; allv.remove(); };
+  $("#toc").innerHTML = `<p>On this page</p><ol>${S.map(([id, t]) => `<li><a href="#${id}">${esc(t.replace(/ \(.*\)$/, ""))}</a></li>`).join("")}</ol>`;
+
+  // course table with level pills and a text filter
+  if (c.programs.length) {
+    let lvl = "";
+    const drawC = () => {
+      const t = ($("#cf").value || "").toLowerCase();
+      $("#cbody").innerHTML = c.programs.filter(p => (!lvl || p.level === lvl) && (!t || `${p.programme} ${p.discipline}`.toLowerCase().includes(t)))
+        .map(p => `<tr><td>${esc(p.programme)}</td><td>${esc(p.discipline)}</td><td>${esc(p.level)}</td><td class="num">${fmt(p.intake)}</td><td class="num">${p.years ?? ""}</td><td>${esc(p.mode)}</td></tr>`).join("")
+        || `<tr><td colspan="6" class="muted">No course matches.</td></tr>`;
+    };
+    $("#cf").addEventListener("input", drawC);
+    $$("#courses .pill").forEach(b => b.addEventListener("click", () => { lvl = b.dataset.l; $$("#courses .pill").forEach(x => x.setAttribute("aria-pressed", x === b)); drawC(); }));
+    drawC();
+  }
+  if (c.josaa.length) {
+    let quota = c.josaa[0] && [...new Set(c.josaa.map(r => r.quota))].length > 1 ? [...new Set(c.josaa.map(r => r.quota))][0] : "";
+    const years = [...new Set(c.josaa.flatMap(r => Object.keys(r.open)))].sort(), multi = new Set(c.josaa.map(r => r.institute)).size > 1;
+    const drawJ = () => {
+      const t = ($("#jf").value || "").toLowerCase();
+      $("#jbody").innerHTML = c.josaa.filter(r => (!quota || r.quota === quota) && (!t || r.program.toLowerCase().includes(t)))
+        .map(r => `<tr>${multi ? `<td>${esc(r.institute)}</td>` : ""}<td>${esc(r.program)}${quota ? "" : ` <span class="small muted">${esc(r.quota)}</span>`}</td><td>${r.year} r${r.round}</td>
+          ${["OPEN", "EWS", "OBC-NCL", "SC", "ST"].map(s => `<td class="num">${esc(r.latest[s] || "")}</td>`).join("")}<td>${spark(years.map(y => rankNum(r.open[y])), true)}</td></tr>`).join("")
+        || `<tr><td colspan="9" class="muted">No programme matches.</td></tr>`;
+    };
+    $("#jf").addEventListener("input", drawJ);
+    $$("#cutoffs .pill").forEach(b => b.addEventListener("click", () => { quota = b.dataset.q; $$("#cutoffs .pill").forEach(x => x.setAttribute("aria-pressed", x === b)); drawJ(); }));
+    drawJ();
+  }
+
+  // the table of contents follows the reader
+  const links = $$("#toc a"), io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id)); }), { rootMargin: "-20% 0px -70% 0px" });
+  $$(".sec").forEach(s => io.observe(s));
 
   if (calm) return;
-  gsap.registerPlugin(ScrollTrigger);
   const tl = gsap.timeline();
-  tl.from("#head h1, #head .where", { y: 18, opacity: 0, duration: .55, stagger: .08, ease: "power3.out" });
-  if (n) tl.from(".seal", { scale: 1.9, opacity: 0, rotation: -24, duration: .45, ease: "power4.in" }, "-=.1")
-           .to(".seal", { x: "+=2", yoyo: true, repeat: 3, duration: .04 });
+  tl.from("#head h1, #head .place, #head .chips, #head .btns", { y: 16, opacity: 0, duration: .5, stagger: .07, ease: "power3.out" });
+  if (n) tl.from(".seal", { scale: 1.9, opacity: 0, rotation: -30, duration: .42, ease: "power4.in" }, "-=.1").to(".seal", { x: "+=2", yoyo: true, repeat: 3, duration: .04 });
   else tl.from(".seal", { opacity: 0, duration: .4 }, "-=.2");
-  document.querySelectorAll(".place").forEach(p => gsap.from(p.querySelectorAll(".fill"), { scaleX: 0, duration: 1, ease: "power2.out", stagger: .15, scrollTrigger: { trigger: p, start: "top 85%" } }));
-  gsap.from(".voice", { x: 24, opacity: 0, duration: .45, stagger: .06, ease: "power2.out", scrollTrigger: { trigger: "#voices", start: "top 85%" } });
+  gsap.from(".key", { y: 12, opacity: 0, duration: .4, stagger: .05, ease: "power2.out", delay: .3 });
+  $$(".place").forEach(p => gsap.from($$(".fill", p), { scaleX: 0, duration: 1, ease: "power2.out", stagger: .15, scrollTrigger: { trigger: p, start: "top 85%" } }));
+  gsap.from(".voice", { y: -14, opacity: 0, duration: .4, stagger: .05, ease: "back.out(1.6)", scrollTrigger: { trigger: "#say", start: "top 85%" } });
 }
 
 /* ---------- state ---------- */
 async function state() {
-  wireSearch($("#find"));
   const s = q.get("s") || "";
-  rows ||= await getJSON("data/search.json");   // no search index needed to list one state
-  const list = rows.filter(r => (r[3] || "Not given") === s);
-  if (!list.length) { $("#head").innerHTML = `<div><h1>No colleges found for “${esc(s)}”.</h1><p class="where"><a href="index.html#by-state">Pick a state from the list</a>.</p></div>`; return; }
-  document.title = `Colleges in ${s} · collegedoor`;
+  const stop = loading($("#body"), "Reading the state's colleges");
+  const [all, boards] = await Promise.all([rows || getJSON("data/search.json"), getJSON("data/boards.json").catch(() => ({}))]).finally(stop);
+  rows ||= all;
+  const list = rows.filter(r => (r[R.state] || "Not given") === s), name = s.replace(/^The /, "");
+  if (!list.length) { $("#head").innerHTML = `<h1>No colleges found for “${esc(s)}”.</h1><p><a href="index.html#where">Pick a state from the list</a>.</p>`; return; }
+  document.title = `Colleges in ${name} · collegedoor`;
   const byD = {};
-  list.forEach(r => (byD[r[2] || "Not given"] ||= []).push(r));
-  $("#head").innerHTML = `<div><h1>Colleges in ${esc(s)}</h1><p class="where">${fmt(list.length)} colleges and universities in ${Object.keys(byD).length} districts, from AISHE.</p></div>`;
-  $("#districts").innerHTML = Object.entries(byD).sort((a, b) => b[1].length - a[1].length).map(([d, l]) => `<li><details><summary>${esc(d)} <span>${fmt(l.length)}</span></summary><ul data-d="${esc(d)}"></ul></details></li>`).join("");
-  $("#districts").addEventListener("toggle", e => {
-    const ul = $("ul", e.target);
-    if (!e.target.open || ul.childElementCount) return;
-    const l = byD[ul.dataset.d].slice().sort((a, b) => !!b[6] - !!a[6] || !!b[5] - !!a[5] || a[1].localeCompare(b[1]));
-    ul.innerHTML = l.map(r => `<li><a href="college.html?c=${encodeURIComponent(r[0])}">${esc(r[1])}</a> <small>${esc(r[4])}${r[5] ? ` · NAAC ${esc(r[5])}` : ""}</small></li>`).join("");
+  list.forEach(r => (byD[r[R.district] || "Not given"] ||= []).push(r));
+  const graded = list.filter(r => r[R.grade]).length, ranked = list.filter(r => r[R.nirf]).length;
+  $("#head").innerHTML = `<p class="crumbs" style="padding:0 0 8px"><a href="index.html">Home</a> › <a href="index.html#where">States</a></p><h1>Colleges in ${esc(name)}</h1>
+    <p>${fmt(list.length)} colleges and universities in ${Object.keys(byD).length} districts, from AISHE.</p>`;
+  const st = boards[s] || boards[name] || {};
+  $("#body").innerHTML = `<div class="keys" style="margin-top:22px"><div class="key"><b>${fmt(list.length)}</b><span>colleges and universities</span></div>
+      <div class="key"><b>${fmt(graded)}</b><span>with a NAAC grade</span></div><div class="key"><b>${fmt(ranked)}</b><span>in NIRF rankings</span></div>
+      <div class="key"><b>${fmt(Object.keys(byD).length)}</b><span>districts</span></div></div>
+    <p><a href="search.html?state=${encodeURIComponent(s)}">Search and filter the colleges of ${esc(name)}</a></p>
+    ${Object.keys(st).length ? `<details class="more" style="margin:8px 0 10px"><summary>Official bodies in ${esc(name)} (${Object.keys(st).length}): admission, fees, lists</summary>
+      <ul class="small">${Object.entries(st).map(([k, u]) => `<li><a ${ext(u)}>${esc(k)}</a></li>`).join("")}</ul></details>` : ""}
+    <ul class="districts">${Object.entries(byD).sort((a, b) => b[1].length - a[1].length).map(([d, l]) => `<li id="d-${esc(d)}"><details><summary>${esc(d)} <span>${fmt(l.length)} colleges</span></summary><ul data-d="${esc(d)}"></ul></details></li>`).join("")}</ul>`;
+  const open = det => {
+    const ul = $("ul", det);
+    if (ul.childElementCount) return;
+    const l = byD[ul.dataset.d].slice().sort((a, b) => !!b[R.nirf] - !!a[R.nirf] || !!b[R.grade] - !!a[R.grade] || a[R.name].localeCompare(b[R.name]));
+    ul.innerHTML = l.map(r => `<li><a href="${link(r[R.code])}">${esc(r[R.name])}</a> <small>${esc(r[R.type])}${r[R.grade] ? ` · NAAC ${esc(r[R.grade])}` : ""}${r[R.nirf] ? ` · NIRF ${esc(r[R.nirf])}` : ""}</small></li>`).join("");
     if (!calm) gsap.from(ul.children, { opacity: 0, y: 6, duration: .3, stagger: { amount: .3 } });
-  }, true);
-  if (!calm) gsap.from("#head h1", { y: 18, opacity: 0, duration: .55, ease: "power3.out" });
+  };
+  $(".districts").addEventListener("toggle", e => e.target.open && open(e.target), true);
+  const hash = decodeURIComponent(location.hash.slice(3));
+  if (hash) { const li = document.getElementById("d-" + hash); if (li) { $("details", li).open = true; li.scrollIntoView(); } }
+  if (!calm) gsap.from(".phead h1, .key", { y: 14, opacity: 0, duration: .45, stagger: .05, ease: "power3.out" });
 }
 
-({ home, college, state })[document.body.dataset.page]?.().catch(e => { console.error(e); document.body.insertAdjacentHTML("beforeend", `<p class="wrap empty">The data did not load: ${esc(e.message)}. Reload the page.</p>`); });
+chrome();
+({ home, college, state, search })[document.body.dataset.page]?.().catch(e => { console.error(e); $("main").insertAdjacentHTML("beforeend", `<p class="wrap empty">The data did not load: ${esc(e.message)}. Reload the page.</p>`); });
