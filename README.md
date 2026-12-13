@@ -66,7 +66,7 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 | Decision | Reason |
 |---|---|
 | Government sources only. No commercial college portal. | Shiksha and CollegePravesh block a plain request with a bot check. Collegedunia, Careers360, GetMyUni and CollegeDekho forbid automated copying in their terms. The same facts come from AISHE, NIRF, NMC and JoSAA. |
-| No social media collection for now. | Reddit, X, Quora and YouTube need a login, a token or an API key, or show a bot check. Arctic Shift (an open Reddit archive) is the only open route; it gave 422 "slow down" to the box. See docs/SOURCE.md section 2. |
+| Reddit only, through Apify (posts) and Arctic Shift (comments), from the box. | Reddit refuses the box and GitHub runners. The owner chose Apify on 2026-12-13. X, Quora and YouTube need a login or a key. See docs/SOURCE.md section 2. |
 | The AISHE parameter encoding is done in the scraper. | It is a fixed passphrase in the public page's JavaScript, not a login, key or bot check. |
 | One project per site, one task. | The hub caps workers per target host. One task keeps the shared code in one place. |
 | Speed: `max_workers` 2, `threads` 1, `delay_ms` 2000. | Lab rule 4 for new projects. |
