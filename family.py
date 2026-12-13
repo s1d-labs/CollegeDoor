@@ -69,7 +69,7 @@ AICTE_YEARS = [f"{y}-{y + 1}" for y in range(2026, 2011, -1)]   # 2026-2027 back
 PROJECTS += [
     {
         "name": f"{FAMILY}-naac", "title": "NAAC: institutions with a valid accreditation (grade, CGPA, AISHE id)",
-        "target": "naac.gov.in", "proxy": "", "probe": None,   # naac.gov.in does not send its intermediate certificate
+        "target": "naac.gov.in", "proxy": "IN", "probe": None,   # naac.gov.in does not send its intermediate certificate
         "unit_label": "file", "record_label": "accreditation",
         "items": [{"key": "valid-accreditations", "payload": {"kind": "naac", "expected": 8353}}],
     },
@@ -82,7 +82,7 @@ PROJECTS += [
     },
     {
         "name": f"{FAMILY}-aicte", "title": "AICTE approved institutes per academic year",
-        "target": "facilities.aicte-india.org", "proxy": "", "probe": f"{FAMILY}:aicte",
+        "target": "facilities.aicte-india.org", "proxy": "IN",   # runners got only connection errors "probe": f"{FAMILY}:aicte",
         "unit_label": "year", "record_label": "institute",
         "items": [{"key": y, "payload": {"kind": "aicte", "year": y, "expected": 13000}} for y in AICTE_YEARS]
         + [{"key": f"courses-2025-2026-{i // BATCH:03d}", "payload": {"kind": "aicte-courses", "year": "2025-2026",

@@ -66,7 +66,7 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 | The AISHE parameter encoding is done in the scraper. | It is a fixed passphrase in the public page's JavaScript, not a login, key or bot check. |
 | One project per site, one task. | The hub caps workers per target host. One task keeps the shared code in one place. |
 | Speed: `max_workers` 2, `threads` 1, `delay_ms` 2000. | Lab rule 4 for new projects. |
-| `proxy="IN"` for the two `.nic.in` projects (AISHE, JoSAA). | Most NIC sites refuse foreign IPs. The other projects have no proxy. nmc.org.in answers GitHub runners (CI). Change a project to `proxy="IN"` if its first runs time out. |
+| `proxy="IN"` for AISHE, JoSAA, NAAC and AICTE. | Most Indian government sites refuse foreign IPs. In the pilot, AICTE gave GitHub runners only connection errors and NAAC no answer. nmc.org.in answers GitHub runners (CI). NIRF and UGC have no proxy. |
 | No health check for NIRF and NAAC. | nirfindia.org answers 403 to short User-Agents. naac.gov.in does not send its intermediate certificate. The hub's check could hold the work on a site that works. |
 | The AISHE code list is in `data/aishe-codes.txt` (73,136 codes). | The programme batches must exist when the queue is seeded. Refresh the file from the three lists when AISHE grows. |
 | NIRF records keep the parsed tables, not the PDF text. | The PDF is in the bucket. A parser change can read it again. |
