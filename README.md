@@ -27,7 +27,7 @@ Checked on 2026-12-13, before the build.
 | `collegedoor-josaa` | JoSAA (josaa.admissions.nic.in) | opening and closing ranks per institute, programme, quota, seat type and gender | 70 items (2016-2025, rounds 1-7) |
 | `collegedoor-naac` | NAAC (naac.gov.in) | 7,566 colleges, 497 universities and 290 autonomous colleges with a valid accreditation: grade, CGPA, cycle, date, AISHE id | 1 file (the xlsx goes to the bucket too) |
 | `collegedoor-ugc` | UGC (www.ugc.gov.in) | 1,307 universities; 14,996 colleges under 2(f) / 12B | 2 lists |
-| `collegedoor-aicte` | AICTE (facilities.aicte-india.org) | approved institutes of each academic year (13,088 in 2024-25) | 15 years (2012-13 to 2026-27) |
+| `collegedoor-aicte` | AICTE (facilities.aicte-india.org) | approved institutes of each academic year (13,088 in 2024-25); approved courses and intake of each 2025-26 institute | 15 years (2012-13 to 2026-27) + 53 batches of 250 institutes |
 
 Record ids:
 - AISHE: the AISHE code (`C-59634`, `U-0456`, `S-1802`); programmes: `<code>/programs`.
@@ -37,13 +37,13 @@ Record ids:
 - JoSAA: `<year>/r<round>/<hash of institute, programme, quota, seat type, gender>`.
 - NAAC: `<Track-Id>/<AISHE id>` (NAAC gives the same Track-Id to some different colleges).
 - UGC: `university/<UGC id>`; colleges have no id on the site: `college/<hash of name, university, district, state>`.
-- AICTE: `<academic year>/<AICTE id>`.
+- AICTE: `<academic year>/<AICTE id>`; courses: `<academic year>/<AICTE id>/courses`.
 
 Every record has a `kind` field. Each NIRF data PDF goes to the bucket at `collegedoor-nirf/nirf/<year>/<category>/<id>.pdf`.
 
 ## Task
 
-One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `aishe-list`, `aishe-programs`, `nmc`, `nirf`, `nirf-bands`,
+One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `aishe-list`, `aishe-programs`, `nmc`, `nirf`, `nirf-bands`, `aicte-courses`,
 `josaa`, `naac`, `ugc`, `aicte`. The parsers are in `parse.py` and are pure functions.
 
 ## How to check it
@@ -66,7 +66,7 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 | The AISHE parameter encoding is done in the scraper. | It is a fixed passphrase in the public page's JavaScript, not a login, key or bot check. |
 | One project per site, one task. | The hub caps workers per target host. One task keeps the shared code in one place. |
 | Speed: `max_workers` 2, `threads` 1, `delay_ms` 2000. | Lab rule 4 for new projects. |
-| `proxy="IN"` for the two `.nic.in` projects (AISHE, JoSAA). | Most NIC sites refuse foreign IPs. The other projects have no proxy. nmc.org.in answers GitHub runners (CI). Change a project to `proxy="IN"` if its first runs time out. |
+| `proxy="IN"` for AISHE, JoSAA, NAAC and AICTE. | Most Indian government sites refuse foreign IPs. In the pilot, AICTE gave GitHub runners only connection errors and NAAC no answer. nmc.org.in answers GitHub runners (CI). NIRF and UGC have no proxy. |
 | No health check for NIRF and NAAC. | nirfindia.org answers 403 to short User-Agents. naac.gov.in does not send its intermediate certificate. The hub's check could hold the work on a site that works. |
 | The AISHE code list is in `data/aishe-codes.txt` (73,136 codes). | The programme batches must exist when the queue is seeded. Refresh the file from the three lists when AISHE grows. |
 | NIRF records keep the parsed tables, not the PDF text. | The PDF is in the bucket. A parser change can read it again. |
@@ -74,7 +74,7 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 ## Not done
 
 - College fees. No government source in this family has them. State fee regulatory committees publish them per state.
-- AICTE course intake per institute, NIRF 2016, CSAB ranks, JoSAA seat matrix (calls are in docs/SOURCE.md).
+- AICTE courses of years before 2025-26, NIRF 2016, CSAB ranks, JoSAA seat matrix (calls are in docs/SOURCE.md).
 - The AICTE `faculty.php` call (data on persons) is not collected (lab rule 3).
 - Social media comments (see Decisions).
 - The pool runs have not started yet: the setup workflow runs after this PR is merged.

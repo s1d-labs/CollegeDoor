@@ -198,7 +198,17 @@ def do_aicte(hub, s, p):
     yield from parse.aicte_institutes(get(hub, s, url, timeout=600).text, p["year"])   # one call took 257 s
 
 
-KINDS = {"naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+def do_aicte_courses(hub, s, p):
+    for aid in p["ids"]:
+        if STOP.is_set() or time.time() > DEADLINE:
+            raise Skip("time up inside a batch")
+        url = ("https://facilities.aicte-india.org/dashboard/pages/php/approvedcourse.php?method=fetchdata"
+               f"&aicteid={aid}&course=1&year={p['year']}")
+        yield from parse.aicte_courses(get(hub, s, url).text, p["year"], aid)
+        pause(hub)
+
+
+KINDS = {"aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes
