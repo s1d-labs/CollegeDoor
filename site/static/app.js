@@ -7,12 +7,12 @@ const lakh = n => n == null ? "" : n >= 100000 ? `₹${(n / 100000).toFixed(n % 
 const calm = REDUCED || !window.gsap;
 if (window.gsap) { gsap.config({ nullTargetWarn: false }); gsap.registerPlugin(ScrollTrigger); }
 const q = new URLSearchParams(location.search);
-const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); });
+const getJSON = u => fetch(`${u}?v=${document.body.dataset.v || ""}`).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); });
 const shardOf = s => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 256, 0); // same as shard() in build.py
 const link = c => `college.html?c=${encodeURIComponent(c)}`;
 const ext = u => `href="${esc(/^https?:/.test(u) ? u : "http://" + u)}" rel="nofollow noopener" target="_blank"`;
 // search.json row: [code, name, district, state, type, naac grade, nirf tag, aka, university, management, courses, levels, josaa, mbbs]
-const R = { code: 0, name: 1, district: 2, state: 3, type: 4, grade: 5, nirf: 6, aka: 7, univ: 8, mgmt: 9, courses: 10, levels: 11, jo: 12, med: 13, ugc: 14, fee: 15 };
+const R = { code: 0, name: 1, district: 2, state: 3, type: 4, grade: 5, nirf: 6, aka: 7, univ: 8, mgmt: 9, courses: 10, levels: 11, jo: 12, med: 13, ugc: 14, fee: 15, lat: 16, lon: 17, how: 18, nick: 19 };
 const LEVELS = { U: "Undergraduate", P: "Postgraduate", D: "Diploma", R: "Ph.D.", I: "Integrated", G: "PG diploma", C: "Certificate", M: "M.Phil." };
 const GRADES = ["A++", "A+", "A", "B++", "B+", "B", "C"];
 
@@ -24,17 +24,17 @@ function chrome() {
     ${page !== "home" && page !== "search" ? `<form class="search mini" id="find" role="search" action="search.html"><label for="q" class="sr">Search colleges</label>
       <div class="box"><input id="q" name="q" type="search" autocomplete="off" placeholder="Search another college"><button>Search</button></div><ul class="results" role="listbox"></ul></form>` : ""}
     <nav aria-label="Main"><a class="keep" href="search.html">Find a college</a><a href="index.html#where">States</a><a href="index.html#ranked">Rankings</a>
-      <a href="search.html?jo=1">JoSAA</a><a href="search.html?med=1">Medical</a><a href="index.html#guides">Guides</a></nav></div>`;
+      <a href="search.html?jo=1">JoSAA</a><a href="search.html?med=1">Medical</a><a href="map.html">Map</a><a href="index.html#guides">Guides</a></nav></div>`;
   $("#foot").innerHTML = `<p class="top">Built by s1d labs from public government records</p>
     <div class="wrap cols">
       <div><a class="logo" href="index.html">${LOGO}<span><b>college<i>door</i></b><small>read · compare · choose</small></span></a>
         <p style="margin:14px 0 0;max-width:30ch">Every college's official record in plain words, with what students say about it.</p></div>
       <div><h4>Find</h4><ul><li><a href="search.html">Search colleges</a></li><li><a href="index.html#where">Browse by state</a></li><li><a href="index.html#ranked">NIRF ranking</a></li>
-        <li><a href="search.html?jo=1">JoSAA colleges</a></li><li><a href="search.html?med=1">Medical colleges</a></li></ul></div>
+        <li><a href="search.html?jo=1">JoSAA colleges</a></li><li><a href="search.html?med=1">Medical colleges</a></li><li><a href="map.html">Map of colleges</a></li></ul></div>
       <div><h4>Read</h4><ul><li><a href="index.html#how">How to read a page</a></li><li><a href="index.html#guides">Before you choose</a></li></ul></div>
       <div><h4>Sources</h4><ul><li><a href="https://aishe.gov.in/" rel="noopener">AISHE</a></li><li><a href="https://www.naac.gov.in/" rel="noopener">NAAC</a></li>
         <li><a href="https://www.nirfindia.org/" rel="noopener">NIRF</a></li><li><a href="https://josaa.nic.in/" rel="noopener">JoSAA</a></li><li><a href="https://www.nmc.org.in/" rel="noopener">NMC</a></li>
-        <li><a href="https://www.ugc.gov.in/" rel="noopener">UGC</a></li><li><a href="https://www.reddit.com/" rel="noopener">Reddit</a> (student posts)</li></ul></div>
+        <li><a href="https://www.ugc.gov.in/" rel="noopener">UGC</a></li><li><a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>, <a href="https://www.wikidata.org/" rel="noopener">Wikidata</a> (places)</li><li><a href="https://www.reddit.com/" rel="noopener">Reddit</a> (student posts)</li></ul></div>
     </div>
     <div class="wrap fine">Figures are restated from the records each college filed with AISHE, NAAC, NIRF, JoSAA, NMC and UGC. A figure can be old or wrong.
       Links between a record and a college are made by name where the source gives no AISHE code: each such link is an indicator. Student posts are opinions; usernames are not kept.
@@ -66,11 +66,16 @@ function find(text) {
   if (!t) return [];
   let hits = mini.search(t);
   if (!hits.length) hits = mini.search(t, { combineWith: "OR" });
-  return hits.map(h => ({ r: rows[h.id], i: h.id, match: h.match, s: h.score * weight(rows[h.id]) })).sort((a, b) => b.s - a.s);
+  const one = t.toLowerCase().replace(/[.'`]/g, "");   // "mak" -> MAKAUT: a typed start of a known short form ranks its college first
+  const sf = r => one.length >= 2 && !/\s/.test(one) && (r[R.nick] || "").toLowerCase().split(/[\s-]+/).some(a => a.startsWith(one)) ? 4 : 1;
+  return hits.map(h => ({ r: rows[h.id], i: h.id, match: h.match, s: h.score * weight(rows[h.id]) * sf(rows[h.id]) })).sort((a, b) => b.s - a.s);
 }
 // rank: recognised by UGC (2(f) and 12B first) or set up by an Act of Parliament, then NIRF rank and NAAC grade
 const INI = "Institute of National Importance";
 const weight = r => ({ B: 1.6, U: 1.6, F: 1.35 }[r[R.ugc]] || (r[R.type] === INI ? 1.6 : 1)) * (r[R.nirf] ? 1.5 : 1) * (r[R.grade] ? 1.15 : 1);
+const kmTo = (a, b) => 6371 * Math.hypot((b[0] - a[0]) * Math.PI / 180, (b[1] - a[1]) * Math.PI / 180 * Math.cos((a[0] + b[0]) * Math.PI / 360));
+const whereAmI = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]), no, { timeout: 15000 }) : no(new Error("no location in this browser")));
+const HOW = { w: "exact place (Wikidata, by AISHE code)", o: "OpenStreetMap place with the same name in the district", t: "the town or village in its name or address (GeoNames): right to the town, not the campus", d: "centre of the district (the exact place is not known)" };
 const tags = r => `${r[R.grade] ? `<span class="tag naac">NAAC ${esc(r[R.grade])}</span>` : ""}${r[R.nirf] ? `<span class="tag nirf">NIRF ${esc(r[R.nirf])}</span>` : ""}${r[R.jo] ? `<span class="tag jo">JoSAA</span>` : ""}${r[R.med] ? `<span class="tag med">MBBS</span>` : ""}${r[R.ugc] ? `<span class="tag ugc">${{ B: "UGC 2(f) 12B", F: "UGC 2(f)", U: "UGC list" }[r[R.ugc]]}</span>` : ""}`;
 const where = r => [r[R.district], r[R.state]].filter(Boolean).join(", ");
 function wireSearch(form) {
@@ -175,6 +180,49 @@ async function home() {
   gsap.from("#board li", { opacity: 0, y: -18, rotation: () => gsap.utils.random(-3, 3), duration: .45, stagger: .06, ease: "back.out(1.5)", scrollTrigger: { trigger: "#board", start: "top 80%" } });
 }
 
+/* ---------- map: every college with a known place; district centres drawn apart, as counts ---------- */
+async function map() {
+  const stop = loading($("#map"), "Placing every college");
+  await loadSearch().finally(stop);
+  const keepF = { "": () => true, ugc: r => r[R.ugc], grade: r => r[R.grade], nirf: r => r[R.nirf], jo: r => r[R.jo], med: r => r[R.med], fee: r => r[R.fee] };
+  const exact = (f) => ({ type: "FeatureCollection", features: rows.flatMap((r, i) => r[R.lat] != null && r[R.how] !== "d" && f(r) ? [{ type: "Feature", properties: { i, h: r[R.how] }, geometry: { type: "Point", coordinates: [r[R.lon], r[R.lat]] } }] : []) });
+  const centres = (f) => { const m = {}; rows.forEach(r => { if (r[R.how] === "d" && f(r)) { const k = `${r[R.lat]},${r[R.lon]}`; (m[k] ||= { n: 0, lat: r[R.lat], lon: r[R.lon], d: r[R.district] }).n++; } });
+    return { type: "FeatureCollection", features: Object.values(m).map(x => ({ type: "Feature", properties: { n: x.n, d: x.d }, geometry: { type: "Point", coordinates: [x.lon, x.lat] } })) }; };
+  const nE = () => rows.filter(r => r[R.lat] != null && r[R.how] !== "d").length, nD = rows.filter(r => r[R.how] === "d").length;
+  const nH = h => fmt(rows.filter(r => r[R.how] === h).length);
+  $("#mnote").innerHTML = `Dark dots: the college's own place, ${nH("w")} from Wikidata (joined on the AISHE code) and ${nH("o")} from OpenStreetMap (joined by name inside the district: an indicator). Light dots: ${nH("t")} colleges placed at the town or village their AISHE name or address gives (GeoNames); the campus can be some kilometres away, and a village not found falls back to a town in the address. Hollow circles: ${fmt(nD)} colleges counted at the centre of their district, because no place in their record was found. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors; tiles by <a href="https://openfreemap.org/" rel="noopener">OpenFreeMap</a>.`;
+  const m = new maplibregl.Map({ container: "map", style: "https://tiles.openfreemap.org/styles/positron", center: [79, 22.5], zoom: 3.9, minZoom: 3, maxBounds: [[60, 4], [100, 38]], attributionControl: { compact: true } });
+  m.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+  const pop = (i, at) => { const r = rows[i]; new maplibregl.Popup({ maxWidth: "300px" }).setLngLat(at || [r[R.lon], r[R.lat]])
+    .setHTML(`<a class="pn" href="${link(r[R.code])}">${esc(r[R.name])}</a><span class="pp">${esc(where(r))} · ${esc(r[R.type])}</span><span class="tags">${tags(r)}</span>`).addTo(m); };
+  m.on("load", () => {
+    m.addSource("c", { type: "geojson", data: exact(keepF[""]), cluster: true, clusterRadius: 38, clusterMaxZoom: 11 });
+    m.addSource("d", { type: "geojson", data: centres(keepF[""]) });
+    m.addLayer({ id: "dist", type: "circle", source: "d", paint: { "circle-radius": ["interpolate", ["linear"], ["get", "n"], 1, 4, 100, 12, 1000, 24], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#7E1426", "circle-stroke-width": 1.2, "circle-stroke-opacity": .55 } });
+    m.addLayer({ id: "cl", type: "circle", source: "c", filter: ["has", "point_count"], paint: { "circle-color": ["step", ["get", "point_count"], "#D9808C", 50, "#B83A4D", 500, "#7E1426"], "circle-radius": ["step", ["get", "point_count"], 13, 50, 18, 500, 25], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+    m.addLayer({ id: "cn", type: "symbol", source: "c", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Bold"], "text-size": 12 }, paint: { "text-color": "#fff" } });
+    m.addLayer({ id: "pt", type: "circle", source: "c", filter: ["!", ["has", "point_count"]], paint: { "circle-color": ["match", ["get", "h"], "t", "#D9808C", "#A51C30"], "circle-radius": ["match", ["get", "h"], "t", 4.5, 5.5], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+    m.on("click", "cl", e => { const f = e.features[0]; m.getSource("c").getClusterExpansionZoom(f.properties.cluster_id).then(z => m.easeTo({ center: f.geometry.coordinates, zoom: z })); });
+    m.on("click", "pt", e => pop(e.features[0].properties.i));
+    m.on("click", "dist", e => { const p = e.features[0].properties; new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<span class="pn">${fmt(p.n)} colleges in ${esc(p.d)}</span><span class="pp">Placed at the district centre: the exact place is not known.</span><a href="search.html?q=${encodeURIComponent(p.d)}">List them</a>`).addTo(m); });
+    for (const l of ["cl", "pt", "dist"]) { m.on("mouseenter", l, () => m.getCanvas().style.cursor = "pointer"); m.on("mouseleave", l, () => m.getCanvas().style.cursor = ""); }
+    $("#mshow").addEventListener("change", e => { const f = keepF[e.target.value]; m.getSource("c").setData(exact(f)); m.getSource("d").setData(centres(f)); });
+    const want = q.get("c"), i = want ? rows.findIndex(r => r[R.code] === want) : -1;
+    if (i >= 0 && rows[i][R.lat] != null) { m.jumpTo({ center: [rows[i][R.lon], rows[i][R.lat]], zoom: rows[i][R.how] === "d" ? 9 : 14 }); pop(i); }
+  });
+  $("#mnear").addEventListener("click", async e => {
+    e.target.textContent = "Finding you…";
+    try {
+      const me = await whereAmI(), near = rows.map((r, i) => ({ r, i, k: r[R.lat] != null && r[R.how] !== "d" ? kmTo(me, [r[R.lat], r[R.lon]]) : Infinity })).sort((a, b) => a.k - b.k).slice(0, 20).filter(x => x.k < Infinity);
+      m.flyTo({ center: [me[1], me[0]], zoom: 11 });
+      new maplibregl.Marker({ color: "#231F20" }).setLngLat([me[1], me[0]]).addTo(m);
+      $("#mside").hidden = false;
+      $("#mside").innerHTML = `<h3>Nearest colleges</h3><ol>${near.map(x => `<li><a href="${link(x.r[R.code])}">${esc(x.r[R.name])}</a><small>${x.k.toFixed(1)} km · ${esc(x.r[R.type])}</small></li>`).join("")}</ol><p class="src">Straight-line distance. Colleges placed by town are included; their distance is to the town.</p>`;
+      e.target.textContent = "Colleges near me";
+    } catch (err) { e.target.textContent = "Location not shared: allow it in the browser"; }
+  });
+}
+
 /* ---------- search page: every field, with filters ---------- */
 async function search() {
   const text = q.get("q") || "";
@@ -189,6 +237,7 @@ async function search() {
     + opt("mgmt", "Management", count(R.mgmt), q.get("mgmt"))
     + `<label>NAAC grade<select name="grade"><option value="">Any</option><option value="*" ${q.get("grade") === "*" ? "selected" : ""}>Any grade</option>${GRADES.map(g => `<option ${q.get("grade") === g ? "selected" : ""}>${g}</option>`).join("")}</select></label>`
     + `<label>Course level<select name="level"><option value="">Any</option>${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}" ${q.get("level") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>`
+    + `<label>Order<select name="sort"><option value="">Best match</option><option value="near" ${q.get("sort") === "near" ? "selected" : ""}>Nearest to me</option></select></label>`
     + `<label>Also in<select name="also"><option value="">Any list</option>${[["nirf", "NIRF ranking"], ["ugc", "UGC 2(f) or 12B list"], ["jo", "JoSAA (IIT, NIT, IIIT)"], ["med", "NMC (MBBS)"], ["fee", "Fee fixed by a state body"]].map(([k, v]) => `<option value="${k}" ${(q.get("also") === k || q.get(k)) ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
   const F = () => Object.fromEntries($$("select", $("#facets")).map(s => [s.name, s.value]));
   let shown = 0, list = [];
@@ -201,14 +250,19 @@ async function search() {
   const more = () => {
     const part = list.slice(shown, shown + 50);
     $("#hits").insertAdjacentHTML("beforeend", part.map(h => { const r = h.r; return `<li><a href="${link(r[R.code])}"><span class="n">${esc(r[R.name])}</span>
-      <span class="p">${esc(where(r))} · ${esc(r[R.type])}${r[R.univ] ? ` · ${esc(r[R.univ])}` : ""} · ${esc(r[R.code])}</span>${why(h)}<span class="tags">${tags(r)}</span></a></li>`; }).join(""));
+      <span class="p">${h.k != null && h.k < Infinity ? `<b>${"dt".includes(h.r[R.how]) ? "about " : ""}${h.k.toFixed(1)} km</b> · ` : ""}${esc(where(r))} · ${esc(r[R.type])}${r[R.univ] ? ` · ${esc(r[R.univ])}` : ""} · ${esc(r[R.code])}</span>${why(h)}<span class="tags">${tags(r)}</span></a></li>`; }).join(""));
     shown += part.length;
     $("#more").innerHTML = shown < list.length ? `<button class="btn" id="mb">Show 50 more of ${fmt(list.length - shown)}</button>` : "";
     $("#mb")?.addEventListener("click", more);
   };
-  const draw = () => {
+  let me = null;
+  const draw = async () => {
     const f = F();
     list = base.filter(h => keep(h.r, f));
+    if (f.sort === "near") {
+      try { me ||= await whereAmI(); } catch (e) { $("#count").textContent = "Your location was not shared, so the list keeps the best match first. Allow location in the browser to sort by distance."; $("select[name=sort]").value = ""; return draw(); }
+      list = list.map(h => ({ ...h, k: h.r[R.lat] != null ? kmTo(me, [h.r[R.lat], h.r[R.lon]]) : Infinity })).sort((a, b) => Math.abs(a.k - b.k) < .5 ? b.s - a.s : a.k - b.k);   // colleges placed at one town point: best match first
+    }
     shown = 0; $("#hits").innerHTML = "";
     $("#count").textContent = `${fmt(list.length)} ${list.length === 1 ? "college" : "colleges"}${text ? ` for “${text}”` : ""}.`;
     $("#sh").textContent = text ? `Colleges for “${text}”` : "Search every college";
@@ -278,9 +332,10 @@ async function college() {
     ${row("Website", c.web ? `<a ${ext(c.web)}>${esc(c.web.replace(/^https?:\/\//, ""))}</a>` : "")}
     ${row("NAAC", n ? `Grade ${esc(n.grade)}, CGPA ${esc(n.cgpa)}, cycle ${esc(n.cycle)}, declared ${esc(n.date)}`
       : ini ? "Not graded. Institutes of National Importance are set up by Acts of Parliament; most of them do not take NAAC grading." : "No grade in the NAAC list of 14 August 2025")}
-    ${row("UGC", ug ? `${esc(ug.status)}${ug.type ? ` (${esc(ug.type)})` : ""}${ug.upto ? `, teaching up to ${esc(ug.upto)}` : ""}${ug.govt ? `, ${esc(ug.govt)}` : ""} <span class="small muted">(UGC's name: ${esc(ug.name)}; matched by name)</span>`
+    ${row("UGC", ug ? `${esc(ug.status)}${ug.type ? ` (${esc(ug.type)})` : ""}${ug.upto ? `, teaching up to ${esc(ug.upto)}` : ""}${ug.govt ? `, ${esc(ug.govt)}` : ""} <span class="small muted">(UGC's name: ${esc(ug.name)}; matched by name${ug.how === "name+town" ? " and town" : ""})</span>`
       : ini ? "Not in the UGC lists: an Institute of National Importance is recognised by its own Act." : `Not found in the UGC 2(f) and 12B lists by name. A name can be missed: check the <a href="https://www.ugc.gov.in/" rel="noopener" target="_blank">UGC lists</a>.`)}
     ${row("Medical (NMC)", nm ? `${fmt(nm.seats)} MBBS seats, since ${esc(nm.since)} <span class="small muted">(matched by name)</span>` : "")}
+    ${row("Location", c.geo ? `${HOW[c.geo.how[0]] ? esc(HOW[c.geo.how[0]]) : ""}: <a href="map.html?c=${encodeURIComponent(c.code)}">open on the map</a> · <a href="https://www.openstreetmap.org/?mlat=${c.geo.lat}&mlon=${c.geo.lon}#map=${c.geo.how === "district" ? 10 : 17}/${c.geo.lat}/${c.geo.lon}" rel="noopener" target="_blank">OpenStreetMap</a>` : "")}
     ${row("AISHE code", esc(c.code))}</dl></div>`]);
 
   // courses
@@ -386,7 +441,10 @@ async function college() {
     ${c.nmc_pg.length ? `<h3>Postgraduate medical seats</h3>${table(["Course", "Type", "#Seats"], c.nmc_pg.map(p => `<tr><td>${esc(p.course)}</td><td>${esc(p.type)}</td><td class="num">${fmt(p.seats)}</td></tr>`).join(""))}` : ""}`]);
 
   // nearby
-  if (c.near && c.near.list.length) S.push(["nearby", `Other colleges in ${c.district || "this district"}`, `<p class="src">${fmt(c.near.n)} colleges in this district in AISHE. Ranked and graded ones first.</p>
+  if (c.around.length) S.push(["nearby", "Nearest colleges", `<p class="src">Within 30 km in a straight line. Some places are known only to the town, so a distance can be off by a few kilometres.</p>
+    <ul class="nearby">${c.around.map(([k, nm2, g, t, d]) => `<li><a href="${link(k)}">${esc(nm2)}<small>${d} km · ${esc(t)}${g ? ` · NAAC ${esc(g)}` : ""}</small></a></li>`).join("")}</ul>
+    <p style="margin-top:12px"><a href="map.html?c=${encodeURIComponent(c.code)}">Open the map</a> · <a href="state.html?s=${encodeURIComponent(c.state)}#d-${encodeURIComponent(c.district)}">All colleges in ${esc(c.district)}</a></p>`]);
+  else if (c.near && c.near.list.length) S.push(["nearby", `Other colleges in ${c.district || "this district"}`, `<p class="src">${fmt(c.near.n)} colleges in this district in AISHE. Ranked and graded ones first.</p>
     <ul class="nearby">${c.near.list.map(([k, nm2, g, t]) => `<li><a href="${link(k)}">${esc(nm2)}<small>${esc(t)}${g ? ` · NAAC ${esc(g)}` : ""}</small></a></li>`).join("")}</ul>
     <p style="margin-top:12px"><a href="state.html?s=${encodeURIComponent(c.state)}#d-${encodeURIComponent(c.district)}">All colleges in ${esc(c.district)}</a></p>`]);
 
@@ -518,4 +576,4 @@ async function state() {
 }
 
 chrome();
-({ home, college, state, search })[document.body.dataset.page]?.().catch(e => { console.error(e); $("main").insertAdjacentHTML("beforeend", `<p class="wrap empty">The data did not load: ${esc(e.message)}. Reload the page.</p>`); });
+({ home, college, state, search, map })[document.body.dataset.page]?.().catch(e => { console.error(e); $("main").insertAdjacentHTML("beforeend", `<p class="wrap empty">The data did not load: ${esc(e.message)}. Reload the page.</p>`); });

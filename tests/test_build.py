@@ -43,3 +43,22 @@ def test_towns_and_match_place():
 
 def test_ugc_mark():
     assert [build.ugc_mark(u) for u in ({"status": "2(f) & 12B"}, {"status": "2(f)"}, {"status": "Section-III", "type": "Deemed"}, None)] == ["B", "F", "U", ""]
+
+
+def test_link_rules():
+    pytest.importorskip("rapidfuzz")
+    colleges = {"C-1": {"name": "Government College, Bayana", "university": "Maharaja Surajmal Brij University"},
+                "C-2": {"name": "Government College, Sojat City", "university": "Jai Narain Vyas University"},
+                "C-3": {"name": "Sree Kerala Varma College", "university": "University of Calicut"},
+                "C-5": {"name": "Midnapore College", "university": "Vidyasagar University"},
+                "C-4": {"name": "Arts, Commerce and Science College, Palus", "university": "Shivaji University"}}
+    by_state = {"rajasthan": ["C-1", "C-2"], "kerala": ["C-3"], "maharashtra": ["C-4"], "west bengal": ["C-5"]}
+    e = [{"id": 1, "name": "Government College", "addr": "Bayana, Dist. Bharatpur", "state": "Rajasthan"},   # same name twice: town decides
+         {"id": 2, "name": "Government College", "addr": "Pali", "state": "Rajasthan"},
+         {"id": 3, "name": "Sree Kerala Varma College", "addr": "", "state": "Kerala", "univ": "Calicut University, Kozhikode"},
+         {"id": 4, "name": "Arts, Commerce and Science College", "addr": "Narayangaon", "state": "Maharashtra", "univ": "Pune University"},
+         {"id": 5, "name": "Arts, Science and Commerce College", "addr": "Indapur", "state": "Maharashtra", "univ": "Pune University"},
+         {"id": 6, "name": "Midnapore College", "addr": "", "state": "West Bengal", "univ": "Burdwan University"}]   # universities differ
+    got, stats = build.link(e, colleges, by_state)
+    assert got == {1: ("C-1", "name+town"), 3: ("C-3", "name")}
+    assert stats["university differs"] == 1

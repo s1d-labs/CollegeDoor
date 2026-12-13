@@ -1,0 +1,164 @@
+"""Where each college is: coordinates for the map, written to EXPORT_DIR/geo.tsv (aishe code, lat, lon, how).
+
+python3 -I site/geo.py fetch GEO_DIR           # Wikidata (AISHE code P6392) + OpenStreetMap (Overpass, one query per state)
+python3 -I site/geo.py match GEO_DIR EXPORT_DIR
+
+how: "wikidata" = the item carries the AISHE code (certain link); "osm" = an OpenStreetMap place with the same name in the same
+district (an indicator); "town" = the town or village named in the college's AISHE name or address (GeoNames: one place of that
+name within 60 km of the district centre; right to the town, not the campus); "district" = the centre of the district.
+OpenStreetMap data (c) OpenStreetMap contributors, ODbL. Wikidata: CC0. GeoNames (geonames/IN.txt, download.geonames.org): CC BY 4.0.
+"""
+import collections, csv, json, pathlib, re, sys, time, urllib.parse, urllib.request
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import build  # noqa: E402
+
+UA = "collegedoor/0.1 (s1d labs; college map)"
+OVERPASS = "https://overpass-api.de/api/interpreter"
+PLACES = """nwr(area.in)["amenity"~"^(college|university)$"]["name"];
+  nwr(area.in)["amenity"~"^(school|hospital)$"]["name"~"college|mahavidyalaya|polytechnic|institute|university|vidyapeeth",i];"""
+IN = 'area["ISO3166-1"="IN"][admin_level=2]->.in;'
+
+
+def post(query, tries=4):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(OVERPASS, urllib.parse.urlencode({"data": query}).encode(), headers={"User-Agent": UA})
+            return json.load(urllib.request.urlopen(req, timeout=960))
+        except Exception as e:   # 429 / 504 when the public server is busy: wait and try again
+            print("  overpass:", e, file=sys.stderr)
+            time.sleep(60 * (i + 1))
+    raise SystemExit("overpass did not answer")
+
+
+def fetch(geo):
+    geo.mkdir(parents=True, exist_ok=True)
+    q = "SELECT ?code ?coord WHERE { ?item wdt:P6392 ?code . ?item wdt:P625 ?coord }"
+    req = urllib.request.Request("https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"query": q}),
+                                 headers={"User-Agent": UA, "Accept": "text/csv"})
+    (geo / "wikidata.csv").write_bytes(urllib.request.urlopen(req, timeout=300).read())
+    # district centres, state by state (the answer is a stream of [state area, its districts..., state area, ...])
+    (geo / "osm-districts.json").write_text(json.dumps(post(f"""[out:json][timeout:900];{IN}
+rel(area.in)["boundary"="administrative"]["admin_level"="4"]["ISO3166-2"~"^IN-"];map_to_area->.ss;
+foreach.ss->.st(.st out tags;rel(area.st)["boundary"="administrative"]["admin_level"="5"];out center tags;);""")))
+    time.sleep(30)   # the public server is shared
+    (geo / "osm-places.json").write_text(json.dumps(post(f"[out:json][timeout:900];{IN}({PLACES});out center tags;")))
+
+
+# AISHE district names that OSM writes another way (the largest groups left after the fuzzy match, 2026-12-13)
+ALIAS = {"mumbai": "mumbai city", "kataka": "cuttack", "kamrup metro": "kamrup metropolitan", "sundaragada": "sundargarh", "gurugram": "gurgaon",
+         "s.a.s nagar": "sahibzada ajit singh nagar", "kheri": "lakhimpur kheri", "baragada": "bargarh", "kachchh": "kutch", "anugola": "angul",
+         "purbi champaran": "east champaran", "pashchim champaran": "west champaran", "khargone (west nimar)": "khargone", "south west": "south west delhi",
+         "south": "south delhi"}
+
+
+def districts(geo):
+    """-> [(state, district, lat, lon)] from the saved Overpass answer."""
+    out, state = [], None
+    for e in json.loads((geo / "osm-districts.json").read_text())["elements"]:
+        if e["type"] == "area":
+            state = e["tags"].get("name:en") or e["tags"].get("name")
+        elif "center" in e:
+            name = re.sub(r"(?i)\s+(?:district|zila|jilla)$", "", e["tags"].get("name:en") or e["tags"].get("name") or "")   # OSM: "Pune District"
+            out.append((state, name, e["center"]["lat"], e["center"]["lon"]))
+    return out
+
+
+def match(geo, exp):
+    colleges = {k: {"name": build.tidy(d.get("name")), "state": (d.get("stateName") or "").strip(), "district": build.tidy(d.get("districtName")),
+                    "university": build.tidy(d.get("universityName")), "address": build.tidy(d.get("address1"))}
+                for k, d in build.rows(exp / "aishe.tsv", required=True) if d["kind"] != "aishe-programs"}
+    found = {}
+    for r in csv.DictReader((geo / "wikidata.csv").read_text().replace("\r", "").splitlines()):
+        m = re.match(r"Point\(([-\d.]+) ([-\d.]+)\)", r["coord"])
+        if m and r["code"] in colleges:
+            found[r["code"]] = (float(m.group(2)), float(m.group(1)), "wikidata")
+    from rapidfuzz import fuzz, process
+    import math
+    kmh = lambda a, b: 6371 * math.hypot(math.radians(b[0] - a[0]), math.radians(b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2)))
+    # AISHE (state, district) -> the OSM district of that state with the closest name (its centre)
+    osm_d = collections.defaultdict(dict)
+    for st, dn, lat, lon in districts(geo):
+        osm_d[(st or "").lower()][(dn or "").lower()] = (lat, lon)
+    by_sd = collections.defaultdict(list)
+    for c, col in colleges.items():
+        by_sd[(col["state"].replace("The ", "").lower(), col["district"].lower())].append(c)
+    centre = {}
+    for (s, dn0), codes in by_sd.items():
+        dn = ALIAS.get(dn0, dn0)
+        sk = s if s in osm_d else (process.extractOne(s, list(osm_d), scorer=fuzz.token_sort_ratio, score_cutoff=80) or [None])[0]
+        hit = sk and (process.extractOne(dn, list(osm_d[sk]), scorer=fuzz.token_sort_ratio, score_cutoff=80)
+                      or process.extractOne(dn, list(osm_d[sk]), scorer=fuzz.ratio, processor=lambda x: re.sub(r"[^a-z]", "", x.lower()), score_cutoff=85))   # "Bara Banki"
+        if hit:
+            centre[(s, dn0)] = osm_d[sk][hit[0]]
+    # each OSM place: its name among the colleges of the 3 AISHE districts with the nearest centres (a place near a border)
+    keys = list(centre)
+    near3 = lambda lat, lon: sorted(keys, key=lambda k: (centre[k][0] - lat) ** 2 + ((centre[k][1] - lon) * 0.9) ** 2)[:3]
+    pools, entries = {}, []
+    places = geo / "osm-places.json"
+    for e in (json.loads(places.read_text())["elements"] if places.exists() else []):
+        c0, t = e.get("center") or e, e["tags"]
+        if "lat" not in c0:
+            continue
+        ks = tuple(near3(c0["lat"], c0["lon"]))
+        pk = "|".join("/".join(k) for k in ks)
+        if pk not in pools:
+            pools[pk] = [c for k in ks for c in by_sd[k]]
+        addr = ", ".join(x for x in (t.get("addr:city"), t.get("addr:town"), t.get("addr:village"), t.get("addr:suburb"), t.get("addr:district")) if x)
+        addr += f", Dist. {ks[0][1].title()}"   # the nearest district
+        entries.append({"id": (e["type"], e["id"]), "name": t.get("name:en") or t["name"], "addr": addr, "state": pk, "at": (c0["lat"], c0["lon"])})
+    at = {x["id"]: x["at"] for x in entries}
+    got, stats = build.link(entries, colleges, {k.lower(): v for k, v in pools.items()})
+    n_osm = 0
+    for i, (c, how) in got.items():
+        if c not in found:
+            found[c] = (*at[i], "osm"); n_osm += 1
+    print(f"osm places {len(entries)}: {dict(stats)}")
+    # town step: the place names in the AISHE name ("..., Bayana") and address, looked up in GeoNames near the district centre
+    norm = lambda x: re.sub(r"[^a-z]", "", (x or "").lower())
+    gn = collections.defaultdict(list)
+    gf = geo / "geonames" / "IN.txt"
+    for line in (gf.open() if gf.exists() else []):
+        f = line.split("\t")
+        if f[6] == "P":
+            for nm in {f[1], f[2]}:
+                if len(norm(nm)) >= 4:
+                    gn[norm(nm)].append((float(f[4]), float(f[5])))
+    def town_words(col):
+        # the address first (a village is more exact than the district town that names often end with), then the name
+        addr = [re.sub(r"(?i)^(?:vill(?:age)?|vpo|post|at|po|p\.o)\b[.\s:-]*", "", p) for p in re.split(r"[,;]", col.get("address") or "")]
+        parts = [p for p in addr if p.strip()] + [p for p in re.split(r"[,(]", col["name"])[1:] if p.strip()]
+        words = re.findall(r"[A-Za-z]+", col["name"])
+        return [p.strip(" .)-") for p in parts] + ([words[-1], " ".join(words[-2:])] if words else [])
+    n_town = 0
+    if gn:
+        for k, codes in by_sd.items():
+            if k not in centre:
+                continue
+            for c in codes:
+                if c in found:
+                    continue
+                res = []
+                for t in dict.fromkeys(town_words(colleges[c])):
+                    near = [p for p in gn.get(norm(t), []) if kmh(p, centre[k]) <= 60]
+                    if near and all(kmh(p, near[0]) <= 5 for p in near):   # one place of that name in reach, or copies of one place
+                        res.append(near[0])
+                # two witnesses: with several places in the name and address, take the first that lies within 25 km of another
+                # (a lone village name can be a namesake 45 km away: "Govindapura, Yelahanka, Bangalore")
+                pick = res[0] if len(res) == 1 else next((p for i, p in enumerate(res) if any(kmh(p, q) <= 25 for j, q in enumerate(res) if j != i)), None)
+                if pick:
+                    found[c] = (*pick, "town"); n_town += 1
+    print(f"town step: {n_town}")
+    n_dist = 0
+    for k, codes in by_sd.items():
+        for c in codes:
+            if c not in found and k in centre:
+                found[c] = (*centre[k], "district"); n_dist += 1
+    with open(exp / "geo.tsv", "w") as f:
+        for c, (lat, lon, how) in sorted(found.items()):
+            f.write(f"{c}\t{lat:.6f}\t{lon:.6f}\t{how}\n")
+    print(f"geo: {len(found)} of {len(colleges)}: wikidata {sum(1 for v in found.values() if v[2] == 'wikidata')}, osm {n_osm}, town {n_town}, district {n_dist}")
+
+
+if __name__ == "__main__":
+    {"fetch": lambda: fetch(pathlib.Path(sys.argv[2])), "match": lambda: match(pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]))}[sys.argv[1]]()

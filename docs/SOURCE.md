@@ -173,3 +173,39 @@ Record ids: `site/<AISHE code>` (links found and the result for each PDF), `naac
 The bodies are admission boards, fee committees, technical education directorates and affiliating universities.
 Each link answered HTTP 200 from India. `_not_reachable` lists 95 pages that did not answer or refused.
 The file holds links only. Most of the links are not yet scraped.
+
+## 8. Where each college is (built 2026-12-13)
+
+`site/geo.py` gives each AISHE college a place for the map. It uses four steps, from the most exact to the least exact:
+
+1. Wikidata: items with the property P6392 (AISHE code) and a coordinate. The join is on the code, so it is certain. 4,560 colleges.
+2. OpenStreetMap (Overpass, one national query of `amenity=college|university`, and schools or hospitals with a college word in the name): 12,008 places.
+   A place is joined by name among the colleges of the 3 nearest districts, with the checks of section 9. 1,501 more colleges.
+3. GeoNames (`IN.zip`, 558,036 populated places, CC BY 4.0): the town or village in the college's AISHE address or name.
+   One place of that name must be within 60 km of the district centre. With several places in the record, one must be within 25 km of another.
+   45,039 colleges. The place is the town, not the campus.
+4. The centre of the district (OpenStreetMap district boundaries). 21,648 colleges.
+
+388 colleges have no place.
+
+- The public Overpass server answered "at capacity" for a query of all villages. That query was not repeated; GeoNames gives the villages instead.
+- Known error: when the village of a college is not in GeoNames, another town in the same address can be used. The map then shows the wrong town.
+- Not used: Google Maps through Apify. It costs about 4 USD for 1,000 places, and the account limit is 5 USD.
+
+## 9. Joins by name: checks (2026-12-13)
+
+Sources without an AISHE code are joined by name inside the state: UGC colleges, NMC, Maharashtra FRA, Gujarat FRC, WBJEEB, HSTES and OpenStreetMap.
+A check of the UGC join found these errors:
+
+- 402 AISHE colleges each got 2 or more different UGC colleges.
+- One AISHE college got 8.
+
+`site/build.py` `link()` now applies these rules:
+
+- A name that occurs more than once in the source within a state, in any word order, needs the town in its address to agree.
+- A name that is part of 3 or more AISHE names near it ("Government College") also needs the town.
+- With the town, the town must also occur in the AISHE name or district.
+- A join on the name alone is dropped when the two affiliating universities clearly differ. Some of these can be true changes of university.
+- When two different source colleges land on one AISHE college, only a single town-confirmed one is kept. Fee bodies are exempt: they list the wings of one college under separate codes.
+
+Result for UGC colleges: 5,850 joins (was 7,317 before the checks). Two hand samples of 30 joins each were all correct. Every join by name is still an indicator, and the college page says so.
