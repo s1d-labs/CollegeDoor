@@ -50,3 +50,45 @@ Subreddit sizes (Arctic Shift `/api/subreddits/search`, about Nov 2026):
 | r/BITSPilani | 37,828 | 351,669 |
 | r/indianstudents | 8,728 | 172,740 |
 | r/Indiancolleges | 8,149 | 85,853 |
+
+## 3. Government sources: the core of this family
+
+All of these answered the box directly (Mumbai IP). None has a login or a captcha. Counts are from our own calls on 2026-12-13.
+
+| Source | What | Call | Count | Gate |
+|---|---|---|---|---|
+| AISHE directory | colleges | `GET pdf.aishe.nic.in/aisheinstitutemanagement/institutionDirectory%20/getCollegeList?districtcode=&stateCode=&typeid=&surveyYear=` (one call) | 54,560 | values are AES-encoded (see below) |
+| AISHE directory | universities | `.../getUniversityList` (same parameters) | 1,441 | same |
+| AISHE directory | standalone institutions | `.../getStandaloneList` (same parameters) | 17,135 | same |
+| AISHE directory | programmes of one institution (intake, duration, mode, level, discipline) | `.../institutes/<code>/programs?...` | one call per code (73,136 codes) | same |
+| NMC | MBBS seats per college | `GET nmc.org.in/college-courses/list?page=1&per_page=1000` | 839 colleges, 140,664 seats | none |
+| NMC | PG seats per course and college | `GET nmc.org.in/college-courses/pg-list?page=N&per_page=2000` | 10,744 rows (6 pages) | none |
+| NIRF | rankings (score, rank, parameter scores) | `GET www.nirfindia.org/Rankings/<year>/<Category>Ranking.html` | 100 ranked rows a page; 68 pages for 2021-2025 | needs a full browser User-Agent (short ones get 403) |
+| NIRF | data PDF of each ranked institution: sanctioned intake, student strength, placement, median salary, higher studies | `GET www.nirfindia.org/nirfpdfcdn/<year>/pdf/<Category>/<id>.pdf` | one a ranked row | same |
+| JoSAA | opening and closing ranks | ASP.NET form `josaa.admissions.nic.in/applicant/seatmatrix/openingclosingrankarchieve.aspx`, 7 postbacks a round | 11,944 rows in 2025 round 6 | none |
+
+AISHE parameter encoding:
+- The public page encodes each query value before it calls the API: AES-CBC, key = PBKDF2-SHA1 of the passphrase
+  `0123456789123456` (in the page's own JavaScript, `getEncryptedValue`), random IV and salt.
+- A plain value gets HTTP 422 "decryption Parameter ... incorrect".
+- Decision: this is not a login, an access key or a bot check. Every visitor's browser does the same encoding. The family
+  does the same in `crawl.py` (`aishe_enc`). Nothing is hidden behind it that the public page does not show.
+- The survey year does not change the directory lists (2022, 2023 and 2024 gave the same counts).
+
+NIRF ids carry the AISHE code: `IR-E-U-0456` is `U-0456`. This is the join between NIRF and AISHE.
+
+Found, not built yet (next steps):
+
+| Source | What | Call | Count |
+|---|---|---|---|
+| AICTE | approved technical institutes | `GET facilities.aicte-india.org/dashboard/pages/php/approvedinstituteserver.php?method=fetchdata&year=2025-2026&program=1&level=1&institutiontype=1&Women=1&Minority=1&state=1&course=1` | 13,097 (2025-26) |
+| AICTE | courses and intake of one institute | `php/approvedcourse.php?method=fetchdata&aicteid=<id>&course=<course>&year=2025-2026` | one call per institute |
+| UGC | universities | `GET www.ugc.gov.in/universitydetails/Getuniversity_details?unitypeID=0` | 1,307 |
+| UGC | colleges under 2(f) / 12B | `GET www.ugc.gov.in/colleges` (one 16 MB HTML table) | 14,996 |
+| NAAC | valid accreditations with grade, CGPA and AISHE id | xlsx on naac.gov.in (as on 14-08-2025) | 497 universities, 7,566 colleges, 290 autonomous |
+| NIRF | 2016-2020 rankings | `/<year>/Ranking<year>.html` (other layout) | not counted |
+
+Not found in a government source: college fees. NIRF data PDFs have no fee section. State fee regulatory committees publish
+fees per state; they are a separate job.
+
+The AICTE `faculty.php` call gives data on persons. It is not collected (lab rule 3).
