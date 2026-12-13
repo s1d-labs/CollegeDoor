@@ -30,6 +30,7 @@ Checked on 2026-12-13, before the build.
 | `collegedoor-fees-mh` | Maharashtra Fee Regulating Authority (mahafra.org, api.mahafraportal.org) | fee fixed per institute, stream and academic year (tuition, development, total, date of meeting); 3,483 institute-stream rows | institute list + 11 years (2016-17 to 2026-27) x 10 batches of 250 institutes |
 | `collegedoor-fees-gj` | Gujarat Fee Regulatory Committee, technical (frctech.gujarat.gov.in) | fee per institute and programme for each year of a 3-year block: 769 rows (2023-26), 626 rows (2026-29) | 2 blocks |
 | `collegedoor-aicte` | AICTE (facilities.aicte-india.org) | approved institutes of each academic year (13,088 in 2024-25); approved courses and intake of each 2025-26 institute | 15 years (2012-13 to 2026-27) + 53 batches of 250 institutes |
+| `collegedoor-sites` | College websites (7,964 hosts from AISHE) | links to NAAC, NIRF, placement, fee and admission pages; placement counts from NAAC SSR and AQAR reports and NIRF data PDFs that the college posts (docs/SOURCE.md section 6) | one item per NAAC-accredited college; pilot of 5 first |
 
 Record ids:
 - AISHE: the AISHE code (`C-59634`, `U-0456`, `S-1802`); programmes: `<code>/programs`.
@@ -42,6 +43,7 @@ Record ids:
 - AICTE: `<academic year>/<AICTE id>`; courses: `<academic year>/<AICTE id>/courses`.
 - Maharashtra fees: `<academic year>/<FRA inst_id>/<stream>`; institutes: `institute/<inst_id>/<sub_type>`.
 - Gujarat fees: `<block>/<row Id>` (block = `2023-2026`).
+- College websites: `site/<AISHE code>`; reports: `naac-ssr/<code>/<sha>`, `naac-aqar/<code>/<sha>`, `nirf-data/<code>/<sha>`.
 
 Every record has a `kind` field. Each NIRF data PDF goes to the bucket at `collegedoor-nirf/nirf/<year>/<category>/<id>.pdf`.
 
@@ -97,6 +99,9 @@ What the build does:
 - Output: three pages, `data/search.json` (8.4 MB) and 256 shard files with the college details.
 
 ## Not done
+
+- `docs/college-boards.json`: 344 links to state and national bodies. Most of them are not scraped yet.
+- Scanned NAAC reports (no text layer) need OCR on a runner. Their URLs are in the `site/` records.
 
 - College fees of other states. Maharashtra and Gujarat are built. docs/SOURCE.md section 4 lists the other states and why they wait.
 - The fee sources use their own institute codes, not AISHE or AICTE codes. A join needs name, district and course matching.

@@ -11,7 +11,7 @@ import os
 import re
 import sys
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import requests
 from scrape_hub_client import HubClient, LocalHub, ca_bundle, stop_flag, timed_get, timed_post
@@ -302,7 +302,116 @@ def do_hstes(hub, s, p):
         yield from parse.hstes(r.text, p["course_name"], session)
 
 
-KINDS = {"hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+# --- College websites: the home page, then one hop to the NAAC / IQAC / NIRF / placement pages it links. NAAC reports (SSR, AQAR)
+# and NIRF data PDFs found there are parsed for placement counts. One item = one college, at most SITE_REQUESTS requests.
+SITE_REQUESTS = 15
+SITE_PAGES = 5            # HTML pages after the home page
+SITE_PDFS = 6
+PDF_CAP = 40 * 1024 * 1024
+
+
+def _rank(link):
+    """Lower = fetch first. Only ranks below 9 are fetched as PDFs; NAAC committee lists, minutes and policies are not."""
+    hay = f"{link['text']} {link['url']}".lower()
+    if re.search(r"aqar|\bssr\b|self[ _%20-]*study", hay):
+        return 0
+    if link["topic"] == "nirf":
+        return 1
+    return {"naac": 2, "disclosure": 3, "placement": 4}.get(link["topic"], 9) + (7 if link["pdf"] else 0)
+
+
+def _fetch_pdf(hub, s, url):
+    """-> (bytes or None, reason). Streams so a huge file is cut off at PDF_CAP, not loaded."""
+    r = timed_get(hub, s, url, timeout=90, stream=True)
+    if r is None or r.status_code != 200:
+        return None, f"HTTP {getattr(r, 'status_code', 'no answer')}"
+    with r:
+        if int(r.headers.get("Content-Length") or 0) > PDF_CAP:
+            return None, "too big"
+        data = bytearray()
+        for chunk in r.iter_content(1 << 16):
+            data += chunk
+            if len(data) > PDF_CAP:
+                return None, "too big"
+    return (bytes(data), "ok") if data.startswith(b"%PDF") else (None, "not a pdf")
+
+
+def do_college_site(hub, s, p):
+    code, home = p["aishe_code"], p["url"]
+    left, why = [SITE_REQUESTS], [None]
+
+    def page(url):
+        if left[0] <= 0 or STOP.is_set() or time.time() > DEADLINE:
+            return None
+        left[0] -= 1
+        pause(hub)
+        r = timed_get(hub, s, url, timeout=30)
+        if r is None or r.status_code != 200:
+            why[0] = f"HTTP {r.status_code}" if r is not None else "no answer"
+            if r is not None and "cf-chl" in r.text[:20000]:
+                why[0] = "bot check"   # a gate (lab rule 2): recorded, not passed
+            return None
+        if "html" not in r.headers.get("Content-Type", "html").lower():
+            why[0] = "not html"
+            return None
+        if not r.encoding or r.encoding.lower() == "iso-8859-1":
+            r.encoding = r.apparent_encoding or "utf-8"
+        return r
+
+    site = {"kind": "college-site", "aishe_code": code, "url": home}
+    r = page(home)
+    if r is None:
+        hub.failure("site-down", code, f"home page: {why[0]}", url=home)
+        yield f"site/{code}", {**site, "status": why[0]}
+        return
+    site["final_url"] = r.url
+    if parse._site_root(urlsplit(r.url).hostname) != parse._site_root(urlsplit(home).hostname) and \
+            not parse._site_root(urlsplit(r.url).hostname).endswith("." + parse._site_root(urlsplit(home).hostname)):
+        site["status"] = "moved to another site"   # often a lapsed domain; the new site is not the college's
+        yield f"site/{code}", site
+        return
+    links = parse.site_links(r.text, r.url)
+    for sub in sorted((l for l in links if not l["pdf"] and _rank(l) < 9), key=_rank)[:SITE_PAGES]:
+        rr = page(sub["url"])
+        if rr is not None:
+            links += [l for l in parse.site_links(rr.text, rr.url) if l["url"] not in {x["url"] for x in links}]
+    pdfs = sorted((l for l in links if l["pdf"] and _rank(l) < 9), key=_rank)
+    site["pdfs"] = []
+    for l in pdfs[:min(SITE_PDFS, left[0])]:
+        if STOP.is_set() or time.time() > DEADLINE:
+            raise Skip("time up inside an item")
+        left[0] -= 1
+        pause(hub)
+        data, why = _fetch_pdf(hub, s, l["url"])
+        seen = {"url": l["url"], "topic": l["topic"], "result": why}
+        site["pdfs"].append(seen)
+        if data is None:
+            continue
+        sha = hashlib.sha256(data).hexdigest()
+        try:
+            text = pdf_text(data)
+        except Exception as e:
+            seen["result"] = f"pdf error: {type(e).__name__}"[:80]
+            continue
+        if not text.strip():
+            seen["result"] = "scanned"   # needs OCR; the URL is kept so it can be fetched again
+            continue
+        naac = parse.naac_report(text)
+        nirf = None if naac else ("Sanctioned (Approved) Intake" in text and parse.nirf_pdf(text))
+        if not (naac or nirf):
+            seen["result"] = "other pdf"
+            continue
+        kind = naac["kind"] if naac else "nirf-data"
+        [up] = hub.upload_many([(f"sites/{code}/{kind}-{sha[:16]}.pdf", data, "application/pdf")])
+        seen["result"] = kind
+        yield f"{kind}/{code}/{sha[:16]}", {**(naac or {"kind": kind, **nirf}), "aishe_code": code, "source_url": l["url"],
+                                            "pdf": {"key": up.get("key"), "bytes": len(data), "sha256": sha}}
+    site["links"] = {t: [{"url": l["url"], "text": l["text"]} for l in links if l["topic"] == t][:20] for t, _ in parse.SITE_TOPICS}
+    site["requests"] = SITE_REQUESTS - left[0]
+    yield f"site/{code}", site
+
+
+KINDS = {"college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

@@ -123,6 +123,18 @@ PROJECTS += [
     },
 ]
 
+# College websites: NAAC reports (SSR, AQAR) and NIRF data PDFs that colleges post, plus their placement and fee page links.
+# One item per NAAC-accredited college that has a website in AISHE (data/college-sites.tsv: aishe code, website).
+SITES = [line.split("\t") for line in (HERE / "data" / "college-sites.tsv").read_text().splitlines()]
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-sites", "title": "College websites: NAAC reports (SSR, AQAR), NIRF data, placement and fee pages",
+        "target": "college-websites", "proxy": "", "probe": None,   # thousands of hosts; one label so the hub caps the workers
+        "unit_label": "college", "record_label": "site or report",
+        "items": [{"key": c, "payload": {"kind": "college-site", "aishe_code": c, "url": u, "expected": 2}} for c, u in SITES],
+    },
+]
+
 PROBES = [
     {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
     {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},
@@ -135,6 +147,7 @@ PROBES = [
 PILOT = {   # AISHE pilot (lists + 2 programme batches) passed on 2026-12-13: all batches seeded
          f"{FAMILY}-aicte": lambda i: not i["key"].startswith("courses-") or i["key"] in ("courses-2025-2026-000", "courses-2025-2026-001"),
          f"{FAMILY}-fees-mh": lambda i: i["key"] in ("institutes", "2024-25-00", "2024-25-01"),
+         f"{FAMILY}-sites": lambda i: i["key"] in ("C-6202", "C-1000", "C-10004", "C-13865", "U-0592"),
          }   # NIRF and JoSAA pilots (2025) passed on 2026-12-13: all years seeded
 for _p in PROJECTS:
     if _p["name"] in PILOT:

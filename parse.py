@@ -365,3 +365,92 @@ def hstes(text, course, session):
         out.append((rid, {"kind": "hstes-placement", "course": course, "session": session, "institute": inst, "branch": branch,
                           **dict(zip(["intake", "appeared", "eligible", "placed", "self_employed", "higher_study"], map(_num, cells[3:])))}))
     return out
+
+
+def _year_row(text, start):
+    """After `start`, the first line with 2+ academic years (2020-21) and the next line with as many numbers -> {year: n}."""
+    lines = text[start:start + 1500].splitlines()
+    for i, l in enumerate(lines):
+        years = re.findall(r"\b(20\d\d-\d\d)\b", l)
+        if len(years) >= 2:
+            for nxt in lines[i + 1:i + 6]:
+                nums = re.findall(r"(?<![\w.])(\d+(?:\.\d+)?)(?![\w.])", nxt)
+                if len(nums) == len(years):
+                    return {y: _num(n) for y, n in zip(years, nums)}
+            return {}
+    return {}
+
+
+def naac_report(text):
+    """NAAC Self Study Report (SSR, last five years) or AQAR (one year) as text -> placement and progression counts.
+    Numbers only: the 'self-attested lists' of students inside these files are never read."""
+    t = re.sub(r"[ \t]+", " ", text)
+    head = re.search(r"(Self Study Report|Annual Quality Assurance Report) of (.+)", t)
+    if head:
+        kind = "naac-ssr" if head.group(1).startswith("Self") else "naac-aqar"
+    elif re.search(r"YEARLY STATUS REPORT\s*-\s*20\d\d", t, re.I):
+        kind = "naac-aqar"     # portal print without the running header
+    else:
+        return None
+    d = {"kind": kind, "institution": head.group(2).strip() if head else None}
+    # a count is a whole number not followed by ".1" (so "5.2.1.1 - ..." on the next line is not read as 5)
+    grab = lambda rx: (lambda m: _num(m.group(1)) if m else None)(re.search(rx.replace("(\\d+)", "(\\d+)(?![\\d.])"), t, re.I | re.S))
+    if d["kind"] == "naac-ssr":
+        m = re.search(r"Number of outgoing students placed year\s*-?\s*wise", t, re.I)
+        d["placed_by_year"] = _year_row(t, m.end()) if m else {}
+        m = re.search(r"outgoing\s*/\s*final year students year-?\s*wise", t, re.I)
+        d["outgoing_by_year"] = _year_row(t, m.end()) if m else {}
+        m = re.search(r"5\.2\.3\.1 Number of students qualifying", t, re.I)
+        d["qualified_exams_by_year"] = _year_row(t, m.end()) if m else {}
+        d["placement_pct_avg"] = grab(r"Average percentage of placement of outgoing students[^\n]*\s+Response:\s*([\d.]+)")
+        d["higher_education_last_batch"] = grab(r"Number of outgoing students? progressing to higher education\.?\s+Response:\s*(\d+)")
+    else:
+        y = re.search(r"YEARLY STATUS REPORT\s*-\s*(20\d\d-20\d\d)", t, re.I)
+        d["year"] = y.group(1) if y else None
+        # matched on the words, not the metric number: university AQARs number them differently (placement is 5.2.2 there).
+        # AQARs before 2020-21 have per-company tables instead of counts: they give None here.
+        d["placed"] = grab(r"Number of (?:outgoing students who got placement|placement of outgoing students) during the year\s+(\d+)")
+        d["higher_education"] = grab(r"(?:Number of (?:outgoing )?students progressing to higher education(?: during the year)?|"
+                                     r"Number of recently graduated students who have progressed to higher education\s*"
+                                     r"\(previous graduating batch\) during the year)\s+(\d+)")
+        d["qualified_exams"] = grab(r"Number of students (?:who qualified|qualifying) in state.{0,300}?during the year\s+(\d+)")
+        d["outgoing"] = grab(r"2\.2\s+(\d+)\s+Number of outgoing\s*/\s*final year students")
+    return d
+
+
+SITE_TOPICS = [   # first match wins; checked on the link text and the URL
+    ("naac", r"\bnaac\b|iqac|aqar|\bssr\b|self[ _-]?study|accreditation"),
+    ("nirf", r"\bnirf\b"),
+    ("disclosure", r"mandatory[ _-]?disclosure"),
+    ("placement", r"placement|training (?:and|&) placement|\bt\s?&\s?p\b"),
+    ("fee", r"\bfees?\b|fee[ _-]?structure"),
+    ("admission", r"admission|prospectus"),
+]
+
+
+def _site_root(host):
+    return (host or "").lower().removeprefix("www.")
+
+
+def site_links(text, base_url):
+    """A college's web page -> links on the same site about NAAC, NIRF, placements, fees or admission:
+    [{"url", "text", "topic", "pdf"}], one per URL, in page order. Other sites (social media, the university) are left out."""
+    from urllib.parse import urljoin, urlsplit
+    root = _site_root(urlsplit(base_url).hostname)
+    out, seen = [], set()
+    for a in BeautifulSoup(text, "html.parser").find_all("a", href=True):
+        href = a["href"].strip()
+        if href.startswith(("mailto:", "tel:", "javascript:", "#")):
+            continue
+        url = urljoin(base_url, href).split("#")[0]
+        u = urlsplit(url)
+        host = _site_root(u.hostname)
+        if u.scheme not in ("http", "https") or not host or not (host == root or host.endswith("." + root) or root.endswith("." + host)):
+            continue
+        label = re.sub(r"\s+", " ", a.get_text(" ") or a.get("title") or "").strip()[:80]
+        hay = f"{label} {u.path} {u.query}".lower()
+        topic = next((t for t, rx in SITE_TOPICS if re.search(rx, hay)), None)
+        if topic and url not in seen:
+            seen.add(url)
+            out.append({"url": url, "text": label, "topic": topic, "pdf": u.path.lower().endswith(".pdf")})
+    return out

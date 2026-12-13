@@ -143,4 +143,33 @@ Checked, no placement figures per college:
 - Maharashtra State CET Cell and DTE (institute summary pages give name, address and status only). MHT-CET publishes no placement table.
 - TNEA (403 from the box, React app with login pages), KEA, Kerala CEE, OJEE, JAC Delhi, REAP, AP EAPCET, Gujarat ACPC.
 - AICTE dashboard: the old placement pages answer 404.
-- NAAC SSR metric 5.2.1 (students placed per year) exists for each accredited college, but assessmentonline.naac.gov.in timed out. Try again later.
+- NAAC SSR metric 5.2.1 (students placed per year) exists for each accredited college. assessmentonline.naac.gov.in timed out, so section 6 reads the reports from the colleges' own websites.
+
+## 6. College websites: NAAC reports and NIRF data (built 2026-12-13)
+
+NAAC asks every accredited college to put its Self Study Report (SSR) and each yearly AQAR on its own website.
+The project `collegedoor-sites` reads them there.
+
+- Queue: one item per NAAC-accredited college that has a website in AISHE. `data/college-sites.tsv` holds 7,964 lines (AISHE code, website).
+  The list comes from the NAAC records joined to the AISHE records on the AISHE code. 42 colleges have no usable website.
+- Each item reads the home page and at most 5 linked pages about NAAC, IQAC, NIRF, the mandatory disclosure or placements.
+  It downloads at most 6 PDFs from those links. One item makes at most 15 requests. A PDF above 40 MB is not read.
+- The task reads these figures from an SSR (last five years): students placed per year, outgoing students per year,
+  students who passed national examinations per year, the average placement percent, and students who went to higher education.
+- The task reads these figures from an AQAR (one year): placed, higher education, passed examinations and outgoing students.
+- A NIRF data PDF found on the site is read with the same parser as the NIRF project.
+- Only the counts are kept. The reports also hold names and telephone numbers of staff (IQAC coordinator, head). The task does not read them.
+- The task keeps a PDF in the bucket only when it is a NAAC report or a NIRF data file (`collegedoor-sites/sites/<code>/<kind>-<sha>.pdf`).
+- Scanned PDFs have no text. The record keeps their URL for a later OCR step.
+- 574 of the websites are on `.gov.in` or `.nic.in` hosts. Some of these may refuse GitHub's runners; the record gives the reason in `status` (`HTTP 403`, `no answer`, `bot check`). A bot check is a gate: the task does not pass it.
+- Several hosts carry many colleges (gfgc.kar.nic.in: 191). The project runs with 2 workers and 2 s between requests.
+
+Record ids: `site/<AISHE code>` (links found and the result for each PDF), `naac-ssr/<code>/<sha>`, `naac-aqar/<code>/<sha>`,
+`nirf-data/<code>/<sha>` (`<sha>` = first 16 characters of the SHA-256 of the PDF).
+
+## 7. State and national bodies (links, checked 2026-12-13)
+
+`docs/college-boards.json` lists 344 links to official bodies in 35 states and union territories, plus national bodies. No link was found for Mizoram.
+The bodies are admission boards, fee committees, technical education directorates and affiliating universities.
+Each link answered HTTP 200 from India. `_not_reachable` lists 95 pages that did not answer or refused.
+The file holds links only. Most of the links are not yet scraped.
