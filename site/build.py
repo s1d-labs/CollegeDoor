@@ -73,7 +73,7 @@ NICK = {"U-0306": ["IITB", "IIT-B"], "U-0100": ["IITD", "IIT-D"], "U-0456": ["II
         "U-0098": ["DTU", "DCE"], "C-6379": ["NSUT", "NSIT"], "U-0379": ["LPU"], "U-0356": ["KIIT"], "U-0109": ["JNU"],
         "U-0220": ["IISc"], "U-0014": ["IIIT Hyderabad", "IIITH"], "U-0105": ["IIIT Delhi", "IIITD"], "U-0221": ["IIIT Bangalore", "IIITB"],
         "U-0385": ["Thapar"], "C-33641": ["VJTI"], "C-37013": ["PSG Tech"], "C-7252": ["MIT Manipal"], "U-0234": ["MAHE", "Manipal University"],
-        "U-0574": ["ISI Kolkata"], "U-0120": ["Delhi University"], "U-0575": ["Jadavpur", "JU Kolkata"], "U-0410": ["MNIT"],
+        "U-0574": ["ISI Kolkata"], "U-0120": ["Delhi University", "DU"], "U-0575": ["Jadavpur", "JU Kolkata"], "U-0410": ["MNIT"],
         "U-0530": ["MNNIT"], "U-0334": ["VNIT"], "U-0149": ["SVNIT"], "U-0284": ["MANIT"], "U-0108": ["Jamia"], "U-0496": ["AMU"],
         "U-0500": ["BHU"], "U-0217": ["Christ University"], "U-0436": ["Amrita"], "U-0439": ["Anna University"],
         "U-0473": ["SRM", "SRMIST", "SRM Kattankulathur"], "U-0592": ["MAKAUT", "WBUT"], "U-0584": ["IIEST", "BESU"],
@@ -128,6 +128,9 @@ def tidy(name):
     words = re.findall(r"[A-Za-z]+", name)
     shouting = words and sum(w.isupper() for w in words) > 0.6 * len(words)
     name = re.sub(r"(?<!\()\b[A-Z]{4,}\b", lambda m: m.group(0).capitalize(), name)   # keep short and bracketed short forms
+    # short words in capitals that are words, not short forms ("Bits LAW College", "Sunder LAL")
+    name = re.sub(r"\b(LAW|LAL|RAM|DAS|DEV|SRI|SAI|JAI|OM|ART|ARTS|HI|LOK|DEVI|NATH|SEVA|SEWA|VIDYA|BAL|DEEN|DAYAL|SINGH|LAXMI|KALA|EVAM|AND|OF|THE|FOR)\b",
+                  lambda m: m.group(1).capitalize() if m.group(1) not in ("AND", "OF", "THE", "FOR") else m.group(1).lower(), name) if not shouting else name
     if shouting:
         name = re.sub(r"\b(AND|OF|THE|FOR|IN|AT|ON)\b", lambda m: m.group(1).lower(), name)
     return name
@@ -199,6 +202,54 @@ def match_place(name, addr, codes, colleges):
             or ("," in (name or "") and match_name(name.rsplit(",", 1)[0], codes, colleges)) or None)   # "X College, Town" where AISHE has "X College"
 
 
+_U = lambda s: re.sub(r"\b(?:university|vishwavidyalaya|vishwavidyalay|vidyapeeth|of|the|and|state|central)\b", " ", re.sub(r"[^a-z ]", " ", (s or "").lower()))
+
+
+def link(entries, colleges, by_state, one_to_one=True):
+    """Name joins with checks. entries: [{"id", "name", "addr", "state", "univ"}] from one source -> ({id: (code, how)}, stats).
+    how: "name+town" (the town in the source address agrees) or "name". Rules, from errors found on 2026-12-13:
+    - a name that occurs more than once in the source within a state ("Government College") needs its town to agree;
+    - a match on the name alone is dropped when the affiliating universities clearly differ;
+    - when two different source colleges land on one AISHE college, only a single town-confirmed one is kept
+      (one_to_one=False for fee bodies, which list the wings of one college, such as its MBA wing, under separate codes)."""
+    from rapidfuzz import fuzz, process
+    key = lambda e: (e["state"], " ".join(sorted(_mkey(e["name"] or "").split())))   # word order does not make a different name
+    seen = collections.Counter(key(e) for e in entries)
+    got, stats = {}, collections.Counter()
+    for e in entries:
+        codes = by_state[(e["state"] or "").strip().lower()]
+        generic = seen[key(e)] > 1
+        code, how = (None if generic else match_name(e["name"], codes, colleges)), "name"
+        if code and len(process.extract(_mkey(e["name"]), _cand_cache[id(codes)][1], scorer=fuzz.partial_ratio, score_cutoff=100, limit=3)) == 3:
+            code, generic = None, True   # the name is part of 3 or more AISHE names here ("Government College"): a town must agree
+        if not code:
+            code = next((c for t in towns(e.get("addr")) if (c := match_name(f"{e['name']} {t}", codes, colleges))
+                         and fuzz.partial_ratio(_mkey(t), _mkey(f'{colleges[c]["name"]} {colleges[c].get("district") or ""}')) >= 85), None)   # the town is really there
+            how = "name+town"
+        if not code and not generic and "," in (e["name"] or ""):
+            code, how = match_name(e["name"].rsplit(",", 1)[0], codes, colleges), "name"
+        if not code:
+            stats["no match" if not generic else "same name, no town"] += 1
+            continue
+        u1, u2 = _U(e.get("univ")), _U(colleges[code].get("university"))
+        if how == "name" and u1.strip() and u2.strip() and fuzz.token_set_ratio(u1, u2) < 60:
+            stats["university differs"] += 1
+            continue
+        got[e["id"]] = (code, how, _mkey(e["name"] or "") + "|" + _mkey(e.get("addr") or ""))
+    by_code = collections.defaultdict(list)
+    for i, (c, how, ident) in got.items():
+        by_code[c].append((i, how, ident))
+    for c, ls in by_code.items():
+        if one_to_one and len({x[2] for x in ls}) > 1:   # two different source colleges on one AISHE college
+            sure = [x for x in ls if x[1] == "name+town"]
+            keep = {x[0] for x in sure if x[2] == sure[0][2]} if len({x[2] for x in sure}) == 1 else set()
+            for i, _, _ in ls:
+                if i not in keep:
+                    del got[i]; stats["two on one college"] += 1
+    stats["linked"] = len(got)
+    return {i: (c, how) for i, (c, how, _) in got.items()}, stats
+
+
 def build(exp, out):
     colleges = {}
     programs = {}
@@ -251,17 +302,23 @@ def build(exp, out):
 
     # Placements outside NIRF: MAKAUT (its own code), WBJEEB and HSTES (institute name, matched inside the state: an indicator).
     extra = collections.defaultdict(list)
-    for rid, d in rows(exp / "placements.tsv"):
+    town_of = lambda n: (n or "").rsplit(",", 1)[1] if "," in (n or "") else ""   # "X College, Town" -> "Town"
+    plc = list(rows(exp / "placements.tsv"))
+    wb_link, _ = link([{"id": rid, "name": d.get("name"), "addr": town_of(d.get("name")), "state": "West Bengal", "univ": d.get("university")}
+                       for rid, d in plc if d["kind"] == "wbjeeb-profile"], colleges, by_state)
+    hs_names = {d["institute"] for rid, d in plc if d["kind"] == "hstes-placement"}
+    hs_link, _ = link([{"id": n, "name": n, "addr": town_of(n), "state": "Haryana"} for n in hs_names], colleges, by_state)
+    for rid, d in plc:
         if d["kind"] == "makaut-placement" and d.get("students_placed"):
             extra[d["aishe_code"]].append({"src": "makaut", "year": d["year"], "placed": d["students_placed"], "by_course": d["by_course"],
                                            "by_company": d["by_company"], "url": d.get("source_url")})
         elif d["kind"] == "wbjeeb-profile" and d.get("placement"):
-            c = match_name(d.get("name"), by_state["west bengal"], colleges)
+            c = wb_link.get(rid, (None,))[0]
             if c:
                 extra[c].append({"src": "wbjeeb", "rows": d["placement"], "name": d.get("name"), "url": d.get("source_url"),
                                  "fees_sem_rs": d.get("fees_sem_rs"), "branches": d.get("branches")})
         elif d["kind"] == "hstes-placement":
-            c = match_name(d["institute"], by_state["haryana"], colleges)
+            c = hs_link.get(d["institute"], (None,))[0]
             if c:
                 extra[c].append({"src": "hstes", "course": d["course"], "session": d["session"], "branch": d["branch"],
                                  **{k: d.get(k) for k in ("intake", "appeared", "eligible", "placed", "self_employed", "higher_study")}})
@@ -295,12 +352,14 @@ def build(exp, out):
     (out.parent / "josaa-matches.tsv").write_text("".join(f"{i}\t{c}\t{colleges[c]['name']}\n" for i, c in sorted(jcode.items()) if c))
 
     # NMC: MBBS seats and PG courses of medical colleges, matched by name inside the state (indicator).
-    nmc_ug, nmc_pg, nmc_code = {}, collections.defaultdict(list), {}
-    for k, d in rows(exp / "nmc.tsv"):
-        key = (d.get("college_id"), d.get("state_name"))
-        if key not in nmc_code:
-            nmc_code[key] = match_name(d.get("college_name"), by_state[(d.get("state_name") or "").strip().lower()], colleges)
-        c = nmc_code[key]
+    nmc_ug, nmc_pg = {}, collections.defaultdict(list)
+    nmc_rows = list(rows(exp / "nmc.tsv"))
+    first = {(d.get("college_id"), d.get("state_name")): d for k, d in nmc_rows}
+    nmc_link, nmc_stats = link([{"id": key, "name": d.get("college_name"), "addr": town_of(d.get("college_name")), "state": d.get("state_name"),
+                                 "univ": d.get("university_name")} for key, d in first.items()], colleges, by_state)
+    nmc_code = {key: nmc_link.get(key, (None,))[0] for key in first}
+    for k, d in nmc_rows:
+        c = nmc_code[(d.get("college_id"), d.get("state_name"))]
         if not c:
             continue
         if d["kind"] == "nmc-ug":
@@ -309,38 +368,44 @@ def build(exp, out):
                          "name": d.get("college_name")}
         else:
             nmc_pg[c].append({"course": d.get("course_name"), "type": d.get("course_type"), "seats": d.get("approved_seat")})
-    print(f"nmc: {len(nmc_ug)} MBBS colleges and {len(nmc_pg)} PG colleges matched of {len({k for k in nmc_code})} NMC colleges")
+    print(f"nmc: {len(nmc_ug)} MBBS colleges and {len(nmc_pg)} PG colleges matched of {len(nmc_code)} NMC colleges; {dict(nmc_stats)}")
 
     # UGC: 2(f) / 12B status of colleges and universities, matched by name inside the state (indicator).
     ugc = {}
-    for k, d in rows(exp / "ugc.tsv"):
+    ugc_rows = list(rows(exp / "ugc.tsv"))
+    ugc_link, ugc_stats = link([{"id": k, "name": d.get("Name of the college"), "addr": d.get("College address"), "state": d.get("State"),
+                                 "univ": d.get("Affiliated To University")} for k, d in ugc_rows if d["kind"] == "ugc-college"], colleges, by_state)
+    for k, d in ugc_rows:
         if d["kind"] == "ugc-college":
-            c = match_place(d.get("Name of the college"), d.get("College address"), by_state[(d.get("State") or "").strip().lower()], colleges)
+            c, how = ugc_link.get(k, (None, None))
             if c:
                 ugc[c] = {"status": d.get("Status"), "upto": d.get("Teaching Upto"), "aided": d.get("Aided or Unaided"), "govt": d.get("Govt or Non Govt"),
-                          "name": d.get("Name of the college"), "univ": d.get("Affiliated To University")}
+                          "name": d.get("Name of the college"), "univ": d.get("Affiliated To University"), "how": how}
         else:
             c = match_name(d.get("uni_name"), by_state[(d.get("state") or "").strip().lower()], colleges)
             if c:
                 ugc[c] = {"status": d.get("status"), "type": d.get("uni_type"), "url": d.get("url"), "name": d.get("uni_name")}
-    print(f"ugc: {len(ugc)} matched")
+    print(f"ugc: {len(ugc)} matched; colleges: {dict(ugc_stats)}")
 
     # Fees fixed by state fee bodies (Maharashtra FRA, Gujarat FRC) and fees in WBJEEB profiles. Institute name -> AISHE code (indicator).
-    fees, fra_code = collections.defaultdict(list), {}
+    fees = collections.defaultdict(list)
     fra = list(rows(exp / "fees-mh.tsv"))
-    for k, d in fra:
-        if d["kind"] == "fra-institute" and d["inst_id"] not in fra_code:
-            fra_code[d["inst_id"]] = match_place(d.get("name"), f'{d.get("city") or ""}, Dist. {d.get("district") or ""}', by_state["maharashtra"], colleges)
+    inst = {d["inst_id"]: d for k, d in fra if d["kind"] == "fra-institute"}
+    fra_link, _ = link([{"id": i, "name": d.get("name"), "addr": f'{d.get("city") or ""}, Dist. {d.get("district") or ""}', "state": "Maharashtra"}
+                        for i, d in inst.items()], colleges, by_state, one_to_one=False)
+    fra_code = {i: fra_link.get(i, (None,))[0] for i in inst}
     for k, d in fra:
         c = fra_code.get(d.get("inst_id"))
         if d["kind"] == "fra-fee" and c and d.get("app_fees_fra_rs"):
             fees[c].append({"src": "fra", "year": d["academic_year"], "course": FRA_STREAM.get(d["stream"], d["stream"]), "fee": d["app_fees_fra_rs"],
                             "tuition": d.get("tution_fees_fra_rs"), "dev": d.get("dev_fees_fra_rs"), "status": d.get("status"), "date": d.get("dom")})
-    gj_code = {}
-    for k, d in rows(exp / "fees-gj.tsv"):
+    gj = list(rows(exp / "fees-gj.tsv"))
+    gj_first = {d.get("InstituteCode"): d for k, d in gj}
+    gj_link, _ = link([{"id": i, "name": d.get("Institute"), "addr": f'{town_of(d.get("Institute"))}, Dist. {d.get("District") or ""}', "state": "Gujarat"}
+                       for i, d in gj_first.items()], colleges, by_state, one_to_one=False)
+    gj_code = {i: gj_link.get(i, (None,))[0] for i in gj_first}
+    for k, d in gj:
         i = d.get("InstituteCode")
-        if i not in gj_code:
-            gj_code[i] = match_place(d.get("Institute"), d.get("District"), by_state["gujarat"], colleges)
         if gj_code[i]:
             for y, v in (d.get("fees_rs") or {}).items():
                 if v:
@@ -376,6 +441,28 @@ def build(exp, out):
         for c in cs:   # with the district size, for "N colleges in this district"
             near[c] = {"n": len(cs), "list": [[o, colleges[o]["name"], naac.get(o, {}).get("grade", ""), colleges[o]["type"] or ""] for o in first if o != c][:12]}
 
+    # Where: coordinates from site/geo.py (Wikidata by AISHE code, OpenStreetMap by name in the district, or the district centre).
+    import math
+    geo = {}
+    gf = exp / "geo.tsv"
+    for line in (gf.open() if gf.exists() else []):
+        c, lat, lon, how = line.rstrip("\n").split("\t")
+        if c in colleges:
+            geo[c] = (float(lat), float(lon), how)
+    km = lambda a, b: 6371 * math.hypot(math.radians(b[0] - a[0]), math.radians(b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2)))
+    cells = collections.defaultdict(list)
+    for c, g in geo.items():
+        if g[2] != "district":
+            cells[(int(g[0] * 4), int(g[1] * 4))].append(c)
+    around = {}   # the 12 nearest colleges that have an exact place, within 30 km
+    for c, g in geo.items():
+        if g[2] == "district":
+            continue
+        i, j = int(g[0] * 4), int(g[1] * 4)
+        cand = sorted((km(g, geo[o]), o) for di in (-1, 0, 1) for dj in (-1, 0, 1) for o in cells[(i + di, j + dj)] if o != c)
+        around[c] = [[o, colleges[o]["name"], naac.get(o, {}).get("grade", ""), colleges[o]["type"] or "", round(d, 1)] for d, o in cand[:12] if d <= 30]
+    print(f"geo: {len(geo)} placed, {sum(1 for g in geo.values() if g[2] != 'district')} exact")
+
     # Search index: every college, with short forms and old city names for fuzzy search.
     search, states = [], collections.defaultdict(lambda: collections.Counter())
     shards = collections.defaultdict(dict)
@@ -390,7 +477,9 @@ def build(exp, out):
         levels = "".join(sorted({LEVEL.get((p.get("levelId") or {}).get("level"), "") for p in progs}))
         search.append([c, col["name"], col["district"], col["state"], col["type"] or "", naac.get(c, {}).get("grade", ""), best, " ".join(aka),
                        col["university"] or "", col["mgmt"] or "", courses, levels, 1 if c in josaa else 0, 1 if c in nmc_ug else 0,
-                       ugc_mark(ugc.get(c)), 1 if c in fees else 0])
+                       ugc_mark(ugc.get(c)), 1 if c in fees else 0,
+                       *((round(geo[c][0], 5), round(geo[c][1], 5), geo[c][2][0]) if c in geo else (None, None, "")),   # lat, lon, w/o/t/d
+                       " ".join(NICK.get(c, []))])   # hand-checked short forms only (search ranks a typed start of one first)
         states[col["state"] or "Not given"][col["district"] or "Not given"] += 1
         vs = sorted(voices.get(c, []), key=lambda v: (ROLE.get(v["role"], 2), -(v["score"] or 0)))[:40]
         prog = [{"programme": (p.get("programmeId") or {}).get("programme"), "discipline": (p.get("discipline") or "").strip(),
@@ -400,17 +489,12 @@ def build(exp, out):
             **col, "naac": naac.get(c), "nirf": sorted(nirf.get(c, []), key=lambda r: (-r["year"], r["category"])),
             "programs": prog, "programs_note": (programs.get(c) or {}).get("message"), "reddit": vs, "reddit_total": len(voices.get(c, [])),
             "placements_other": extra.get(c, []), "josaa": josaa.get(c, []), "nmc": nmc_ug.get(c), "nmc_pg": nmc_pg.get(c, []),
-            "ugc": ugc.get(c), "near": near.get(c), "fees": fees.get(c, []), "fee_pages": site_fee.get(c, [])}
+            "ugc": ugc.get(c), "near": near.get(c), "fees": fees.get(c, []), "fee_pages": site_fee.get(c, []),
+            "geo": dict(zip(("lat", "lon", "how"), geo[c])) if c in geo else None, "around": around.get(c, [])}
 
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(STATIC, out)
-    import hashlib   # cache busting: app.css?v=<hash>, so a browser never mixes an old stylesheet with a new script
-    for page in out.glob("*.html"):
-        t = page.read_text()
-        for f in ("app.css", "app.js", "s1d-loader.js"):
-            t = t.replace(f'"{f}"', f'"{f}?v={hashlib.sha1((STATIC / f).read_bytes()).hexdigest()[:8]}"')
-        page.write_text(t)
     (out / "data" / "c").mkdir(parents=True)
     dump = lambda p, o: p.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":")))
     dump(out / "data" / "search.json", search)
@@ -418,10 +502,20 @@ def build(exp, out):
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
     n_reddit = len({v["id"] for vs in voices.values() for v in vs})
     dump(out / "data" / "meta.json", {"colleges": len(colleges), "naac": len(naac), "nirf": len(nirf), "reddit_posts": n_reddit,
-                                      "josaa": len(josaa), "nmc": len(nmc_ug), "ugc": len(ugc), "fees": len(fees), "programs": sum(1 for p in programs.values() if p.get("programs")),
+                                      "josaa": len(josaa), "nmc": len(nmc_ug), "ugc": len(ugc), "fees": len(fees), "geo": len(geo), "geo_exact": sum(1 for g in geo.values() if g[2] != "district"), "programs": sum(1 for p in programs.values() if p.get("programs")),
                                       "reddit_links": n_links, "top": top, "top_year": top_year})
     for i, d in shards.items():
         dump(out / "data" / "c" / f"{i}.json", d)
+    import hashlib   # cache busting: app.css?v=<hash>, and data/*.json?v=<hash of all data files>, so a browser never mixes old and new files
+    h = hashlib.sha1()
+    for f in sorted((out / "data").rglob("*.json")):
+        h.update(f.read_bytes())
+    dv = h.hexdigest()[:8]
+    for page in out.glob("*.html"):
+        t = page.read_text().replace("<body data-page=", f'<body data-v="{dv}" data-page=')
+        for f in ("app.css", "app.js", "s1d-loader.js"):
+            t = t.replace(f'"{f}"', f'"{f}?v={hashlib.sha1((STATIC / f).read_bytes()).hexdigest()[:8]}"')
+        page.write_text(t)
     print(f"colleges {len(colleges)}  naac {len(naac)}  nirf {len(nirf)}  reddit posts linked {n_reddit}  links {n_links}")
 
 

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%224%22 y=%222%22 width=%2224%22 height=%2228%22 rx=%224%22 fill=%22%23A51C30%22/%3E%3Crect x=%229%22 y=%227%22 width=%2214%22 height=%2223%22 rx=%221%22 fill=%22%23FBF9F6%22/%3E%3Ccircle cx=%2219%22 cy=%2219%22 r=%221.6%22 fill=%22%23A51C30%22/%3E%3C/svg%3E">
+<title>Map of colleges · collegedoor</title>
+<meta name="description" content="Every college in India on one map, from AISHE records placed with Wikidata and OpenStreetMap.">
+</head>
+<body data-page="map">
+<header class="bar" id="bar"></header>
+<main class="wrap" id="view">
+  <div class="phead">
+    <h1>Where the colleges are</h1>
+    <p class="lede" id="mlede">Every college with a known place. Open a dot for its page.</p>
+    <div class="mapbar">
+      <label>Show<select id="mshow"><option value="">All colleges</option><option value="ugc">On the UGC 2(f) or 12B list</option><option value="grade">With a NAAC grade</option>
+        <option value="nirf">In NIRF rankings</option><option value="jo">In JoSAA</option><option value="med">With MBBS seats (NMC)</option><option value="fee">With a fixed fee</option></select></label>
+      <button class="btn" id="mnear" type="button">Colleges near me</button>
+    </div>
+  </div>
+  <div class="mapwrap"><div id="map" aria-label="Map of colleges"></div><aside class="mside" id="mside" hidden></aside></div>
+  <p class="src" id="mnote"></p>
+</main>
+<footer class="site" id="foot"></footer>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/minisearch@7.1.0/dist/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="s1d-loader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
