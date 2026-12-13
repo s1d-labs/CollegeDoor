@@ -105,6 +105,13 @@ def short_forms(name, initials=True):
 _match_cache = {}
 
 
+def _mkey(name):
+    """Name for matching: state sources write "Govt.", "Engg." and add "District X"; AISHE mostly does not."""
+    n = re.sub(r"[^a-z0-9 ]+", " ", name.lower().replace("&", " and "))
+    n = re.sub(r"\bgovt\b", "government", re.sub(r"\bengg\b", "engineering", n))
+    return re.sub(r"\b(?:district|distt|dist)\s+\w+", " ", n)
+
+
 def match_name(name, codes, colleges):
     """Institute name from a state source -> one AISHE code in that state, or None. Fuzzy (token sort >= 90), one clear winner."""
     from rapidfuzz import fuzz, process
@@ -112,8 +119,8 @@ def match_name(name, codes, colleges):
         return None
     key = (name, id(codes))
     if key not in _match_cache:
-        q = re.sub(r"[^a-z0-9 ]+", " ", name.lower().replace("&", " and ").replace("engg.", "engineering"))
-        cand = {c: re.sub(r"[^a-z0-9 ]+", " ", colleges[c]["name"].lower().replace("&", " and ")) for c in codes}
+        q = _mkey(name)
+        cand = {c: _mkey(colleges[c]["name"]) for c in codes}
         hits = process.extract(q, cand, scorer=fuzz.token_sort_ratio, limit=3, score_cutoff=90)
         _match_cache[key] = hits[0][2] if hits and (len(hits) == 1 or hits[1][1] < hits[0][1] - 3) else None
     return _match_cache[key]

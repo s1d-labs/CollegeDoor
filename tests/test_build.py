@@ -19,3 +19,8 @@ def test_website():
 
 def test_shard_matches_js():   # values from shardOf() in site/static/app.js
     assert (build.shard("U-0306"), build.shard("C-6234")) == (193, 103)
+
+
+def test_mkey():
+    assert build._mkey("Govt. Polytechnic, Manesar, District Gurgaon").split() == "government polytechnic manesar".split()
+    assert build._mkey("GOVERNMENT POLYTECHNIC MANESAR").split() == "government polytechnic manesar".split()

@@ -153,3 +153,30 @@ def test_hstes():
     assert len(rows) == 39 and len({r for r, _ in rows}) == 39
     d = dict(rows)[next(r for r, d in rows if d["branch"] == "Bio Medical Engg.")]
     assert d["institute"].startswith("Deen Bandhu Chhotu Ram University") and (d["intake"], d["placed"]) == (30, 9)
+
+
+def test_naac_report():
+    page = lambda n: (Path(__file__).parent / "pages" / n).read_text()
+    ssr = parse.naac_report(page("naac-ssr.txt"))
+    assert ssr["kind"] == "naac-ssr" and ssr["placement_pct_avg"] == 56.77
+    assert ssr["placed_by_year"]["2020-21"] == 607 and ssr["outgoing_by_year"]["2016-17"] == 897
+    assert ssr["qualified_exams_by_year"]["2018-19"] == 88 and ssr["higher_education_last_batch"] == 68
+    aqar = parse.naac_report(page("naac-aqar.txt"))
+    assert (aqar["year"], aqar["placed"], aqar["higher_education"], aqar["qualified_exams"], aqar["outgoing"]) == ("2022-2023", 776, 53, 45, 1060)
+    empty = parse.naac_report(page("naac-aqar-empty.txt"))   # nothing filled in: no number read from "5.2.1.1"
+    assert empty["kind"] == "naac-aqar" and empty["placed"] is None and empty["higher_education"] is None
+    assert parse.naac_report("some other pdf") is None
+
+
+def test_site_links():
+    page = (Path(__file__).parent / "pages" / "college-home.html").read_text()
+    links = parse.site_links(page, "http://example-college.ac.in/index.php")
+    got = [(l["topic"], l["url"].replace("http://example-college.ac.in", "").replace("https://www.example-college.ac.in", "~"), l["pdf"]) for l in links]
+    assert got == [("naac", "/iqac/index.php", False), ("naac", "~/naac/AQAR-2022-23.pdf", True), ("naac", "/docs/SSR_cycle2.pdf", True),
+                   ("nirf", "/nirf.html", False), ("placement", "https://placements.example-college.ac.in/", False),
+                   ("fee", "/fee-structure.pdf", True), ("admission", "/Admission", False)]
+
+
+def test_naac_aqar_university_layout():   # universities number the metrics differently: placement is 5.2.2
+    d = parse.naac_report((Path(__file__).parent / "pages" / "naac-aqar-university.txt").read_text())
+    assert (d["year"], d["placed"], d["qualified_exams"]) == ("2021-2022", 80, 10)
