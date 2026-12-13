@@ -82,7 +82,7 @@ PROJECTS += [
     },
     {
         "name": f"{FAMILY}-aicte", "title": "AICTE approved institutes per academic year",
-        "target": "facilities.aicte-india.org", "proxy": "IN",   # runners got only connection errors "probe": f"{FAMILY}:aicte",
+        "target": "facilities.aicte-india.org", "proxy": "IN", "probe": f"{FAMILY}:aicte",
         "unit_label": "year", "record_label": "institute",
         "items": [{"key": y, "payload": {"kind": "aicte", "year": y, "expected": 13000}} for y in AICTE_YEARS]
         + [{"key": f"courses-2025-2026-{i // BATCH:03d}", "payload": {"kind": "aicte-courses", "year": "2025-2026",
