@@ -47,6 +47,15 @@ JOSAA_SKIP = {"National Institute of Electronics and Information Technology, Aur
 SEATS = ("OPEN", "EWS", "OBC-NCL", "SC", "ST")
 LEVEL = {"Under Graduate": "U", "Post Graduate": "P", "Diploma": "D", "Ph.D.": "R", "Integrated": "I", "PG Diploma": "G",
          "Certificate": "C", "M.Phil.": "M"}   # one letter per course level in the search index (app.js LEVELS)
+# Maharashtra FRA stream codes (mahafra.org institute list) -> course names. Codes not listed are shown as they are.
+FRA_STREAM = {"AA": "Applied Art", "ARCH": "B.Arch", "BBA": "BBA", "BCA": "BCA", "BDES": "B.Des", "BMS": "BMS", "ENGG": "B.E. / B.Tech",
+              "ENGGWP": "B.E. / B.Tech (working professionals)", "HM": "Hotel management", "LLB3": "LL.B. (3 years)", "LLB5": "LL.B. (5 years)",
+              "MARC": "M.Arch", "MBA": "MBA", "MBAWP": "MBA (working professionals)", "MCA": "MCA", "MCAI": "MCA (integrated)", "ME": "M.E. / M.Tech",
+              "MEWP": "M.E. / M.Tech (working professionals)", "MPH": "M.Pharm", "PH": "B.Pharm", "PHARMD": "Pharm.D.",
+              "BABM": "B.Sc. Agri-business management", "BIOT": "B.Tech Biotechnology", "BSCA": "B.Sc. Agriculture", "BSCH": "B.Sc. Horticulture",
+              "BTECHA": "B.Tech Agricultural engineering", "FOODT": "B.Tech Food technology", "BAMS": "BAMS", "BAMSPG": "MD / MS (Ayurveda)",
+              "BDS": "BDS", "BDSPG": "MDS", "BHMS": "BHMS", "BHMSPG": "MD (Homoeopathy)", "BSCN": "B.Sc. Nursing", "MBBS": "MBBS", "MDMS": "MD / MS",
+              "MPTH": "MPT (Physiotherapy)", "PBSCN": "Post-basic B.Sc. Nursing", "PT": "BPT (Physiotherapy)", "UNANI": "BUMS (Unani)"}
 GRADE = {"A++": 0, "A+": 1, "A": 2, "B++": 3, "B+": 4, "B": 5, "C": 6}
 
 # Short forms people write. Short all-caps forms match with case; the rest without case.
@@ -71,6 +80,12 @@ NICK = {"U-0306": ["IITB", "IIT-B"], "U-0100": ["IITD", "IIT-D"], "U-0456": ["II
         "S-132": ["XLRI", "XLRI Jamshedpur", "Xavier Labour Relations Institute"], "C-1262": ["BMSCE"], "U-1257": ["COEP", "College of Engineering Pune"],
         "U-1450": ["XIMB", "Xavier Institute of Management Bhubaneswar"], "U-0130": ["DA-IICT", "DAIICT", "Dhirubhai Ambani Institute of Information and Communication Technology"],
         "U-0555": ["Graphic Era"]}
+
+
+def ugc_mark(u):
+    """UGC status in one letter for the search index: B = 2(f) and 12B, F = 2(f) only, U = a university in the UGC list."""
+    s = (u or {}).get("status") or ""
+    return "B" if "12" in s else "F" if "2(f)" in s or "2 (f)" in s else "U" if u and "type" in u else ""
 
 
 def shard(code):  # same as shardOf() in app.js
@@ -149,7 +164,8 @@ _cand_cache = {}
 def _mkey(name):
     """Name for matching: state sources write "Govt.", "Engg." and add "District X"; AISHE mostly does not."""
     n = re.sub(r"[^a-z0-9 ]+", " ", name.lower().replace("&", " and "))
-    n = re.sub(r"\bgovt\b", "government", re.sub(r"\bengg\b", "engineering", n))
+    for short, long in (("govt", "government"), ("engg|eng", "engineering"), ("inst", "institute"), ("tech", "technology"), ("mgmt", "management")):
+        n = re.sub(rf"\b(?:{short})\b", long, n)
     return re.sub(r"\b(?:district|distt|dist)\s+\w+", " ", n)
 
 
@@ -167,6 +183,20 @@ def match_name(name, codes, colleges):
         hits = process.extract(q, cand, scorer=fuzz.token_sort_ratio, limit=3, score_cutoff=90)
         _match_cache[key] = hits[0][2] if hits and (len(hits) == 1 or hits[1][1] < hits[0][1] - 3) else None
     return _match_cache[key]
+
+
+def towns(addr):
+    """Town names in a postal address ("Kalpetta, Dist. Wayanad - 673 121" -> ["Kalpetta", "Wayanad"]): AISHE often puts the town in the name."""
+    parts = [re.sub(r"[-–]?\s*\d{3}\s?\d{3}.*$", "", p).strip(" .-–") for p in re.split(r"[,;]", addr or "")]
+    parts = [p for p in parts if p and len(p) < 30 and not re.search(r"(?i)\b(?:road|marg|street|lane|near|opp|campus|no\b|p\.?\s?o\b|tal|teh|via|post|dist)", p)]
+    dist = [d.strip() for d in re.findall(r"(?i)\bdist(?:rict|t)?\.?\s*[:-]*\s*([A-Za-z][A-Za-z ]+)", addr or "")]
+    return list(dict.fromkeys(parts[:2] + dist))
+
+
+def match_place(name, addr, codes, colleges):
+    """match_name, then again with each town of the address added to the name."""
+    return (match_name(name, codes, colleges) or next((c for t in towns(addr) if (c := match_name(f"{name} {t}", codes, colleges))), None)
+            or ("," in (name or "") and match_name(name.rsplit(",", 1)[0], codes, colleges)) or None)   # "X College, Town" where AISHE has "X College"
 
 
 def build(exp, out):
@@ -285,14 +315,47 @@ def build(exp, out):
     ugc = {}
     for k, d in rows(exp / "ugc.tsv"):
         if d["kind"] == "ugc-college":
-            c = match_name(d.get("Name of the college"), by_state[(d.get("State") or "").strip().lower()], colleges)
+            c = match_place(d.get("Name of the college"), d.get("College address"), by_state[(d.get("State") or "").strip().lower()], colleges)
             if c:
-                ugc[c] = {"status": d.get("Status"), "upto": d.get("Teaching Upto"), "aided": d.get("Aided or Unaided"), "govt": d.get("Govt or Non Govt")}
+                ugc[c] = {"status": d.get("Status"), "upto": d.get("Teaching Upto"), "aided": d.get("Aided or Unaided"), "govt": d.get("Govt or Non Govt"),
+                          "name": d.get("Name of the college"), "univ": d.get("Affiliated To University")}
         else:
             c = match_name(d.get("uni_name"), by_state[(d.get("state") or "").strip().lower()], colleges)
             if c:
-                ugc[c] = {"status": d.get("status"), "type": d.get("uni_type"), "url": d.get("url")}
+                ugc[c] = {"status": d.get("status"), "type": d.get("uni_type"), "url": d.get("url"), "name": d.get("uni_name")}
     print(f"ugc: {len(ugc)} matched")
+
+    # Fees fixed by state fee bodies (Maharashtra FRA, Gujarat FRC) and fees in WBJEEB profiles. Institute name -> AISHE code (indicator).
+    fees, fra_code = collections.defaultdict(list), {}
+    fra = list(rows(exp / "fees-mh.tsv"))
+    for k, d in fra:
+        if d["kind"] == "fra-institute" and d["inst_id"] not in fra_code:
+            fra_code[d["inst_id"]] = match_place(d.get("name"), f'{d.get("city") or ""}, Dist. {d.get("district") or ""}', by_state["maharashtra"], colleges)
+    for k, d in fra:
+        c = fra_code.get(d.get("inst_id"))
+        if d["kind"] == "fra-fee" and c and d.get("app_fees_fra_rs"):
+            fees[c].append({"src": "fra", "year": d["academic_year"], "course": FRA_STREAM.get(d["stream"], d["stream"]), "fee": d["app_fees_fra_rs"],
+                            "tuition": d.get("tution_fees_fra_rs"), "dev": d.get("dev_fees_fra_rs"), "status": d.get("status"), "date": d.get("dom")})
+    gj_code = {}
+    for k, d in rows(exp / "fees-gj.tsv"):
+        i = d.get("InstituteCode")
+        if i not in gj_code:
+            gj_code[i] = match_place(d.get("Institute"), d.get("District"), by_state["gujarat"], colleges)
+        if gj_code[i]:
+            for y, v in (d.get("fees_rs") or {}).items():
+                if v:
+                    fees[gj_code[i]].append({"src": "frc", "year": y, "course": d.get("Program"), "fee": v})
+    for c, ps in extra.items():
+        for w in ps:
+            if w["src"] == "wbjeeb" and w.get("fees_sem_rs"):
+                fees[c].append({"src": "wbjeeb", "sem": w["fees_sem_rs"], "url": w.get("url")})
+    for c in fees:
+        fees[c].sort(key=lambda f: (f["src"], f.get("year") or "", f.get("course") or ""), reverse=True)
+    print(f"fees: {sum(1 for v in fra_code.values() if v)} of {len(fra_code)} FRA institutes, {sum(1 for v in gj_code.values() if v)} of {len(gj_code)} FRC institutes matched; {len(fees)} colleges with fees")
+    site_fee = {}   # fee pages found on the college website (college-site crawl)
+    for k, d in rows(exp / "sites.tsv"):
+        if d.get("kind") == "college-site" and (d.get("links") or {}).get("fee"):
+            site_fee[d["aishe_code"]] = [{"url": l["url"], "text": l.get("text") or ""} for l in d["links"]["fee"][:8]]
 
     # Other colleges in the same district: accredited and ranked ones first.
     by_district = collections.defaultdict(list)
@@ -319,7 +382,8 @@ def build(exp, out):
         courses = " ".join(sorted({x for p in progs for x in ((p.get("programmeId") or {}).get("programme") or "", (p.get("discipline") or "").strip().title()) if x}))
         levels = "".join(sorted({LEVEL.get((p.get("levelId") or {}).get("level"), "") for p in progs}))
         search.append([c, col["name"], col["district"], col["state"], col["type"] or "", naac.get(c, {}).get("grade", ""), best, " ".join(aka),
-                       col["university"] or "", col["mgmt"] or "", courses, levels, 1 if c in josaa else 0, 1 if c in nmc_ug else 0])
+                       col["university"] or "", col["mgmt"] or "", courses, levels, 1 if c in josaa else 0, 1 if c in nmc_ug else 0,
+                       ugc_mark(ugc.get(c)), 1 if c in fees else 0])
         states[col["state"] or "Not given"][col["district"] or "Not given"] += 1
         vs = sorted(voices.get(c, []), key=lambda v: (ROLE.get(v["role"], 2), -(v["score"] or 0)))[:40]
         prog = [{"programme": (p.get("programmeId") or {}).get("programme"), "discipline": (p.get("discipline") or "").strip(),
@@ -329,7 +393,7 @@ def build(exp, out):
             **col, "naac": naac.get(c), "nirf": sorted(nirf.get(c, []), key=lambda r: (-r["year"], r["category"])),
             "programs": prog, "programs_note": (programs.get(c) or {}).get("message"), "reddit": vs, "reddit_total": len(voices.get(c, [])),
             "placements_other": extra.get(c, []), "josaa": josaa.get(c, []), "nmc": nmc_ug.get(c), "nmc_pg": nmc_pg.get(c, []),
-            "ugc": ugc.get(c), "near": near.get(c)}
+            "ugc": ugc.get(c), "near": near.get(c), "fees": fees.get(c, []), "fee_pages": site_fee.get(c, [])}
 
     if out.exists():
         shutil.rmtree(out)
@@ -347,7 +411,7 @@ def build(exp, out):
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
     n_reddit = len({v["id"] for vs in voices.values() for v in vs})
     dump(out / "data" / "meta.json", {"colleges": len(colleges), "naac": len(naac), "nirf": len(nirf), "reddit_posts": n_reddit,
-                                      "josaa": len(josaa), "nmc": len(nmc_ug), "ugc": len(ugc), "programs": sum(1 for p in programs.values() if p.get("programs")),
+                                      "josaa": len(josaa), "nmc": len(nmc_ug), "ugc": len(ugc), "fees": len(fees), "programs": sum(1 for p in programs.values() if p.get("programs")),
                                       "reddit_links": n_links, "top": top, "top_year": top_year})
     for i, d in shards.items():
         dump(out / "data" / "c" / f"{i}.json", d)

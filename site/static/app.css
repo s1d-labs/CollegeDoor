@@ -69,6 +69,7 @@ mark { background: linear-gradient(transparent 55%, #FFE27A 55%); color: inherit
 .tag.nirf { border-color: var(--ink); color: #fff; background: var(--ink); }
 .tag.jo { border-color: #4A5F86; color: #2D3E60; background: #EAF0FA; }
 .tag.med { border-color: #3E7A55; color: #2B5A3C; background: #E8F3EC; }
+.tag.ugc { border-color: #8A6A1F; color: #6B4F12; background: #FBF3DC; }
 
 /* ---------- home: hero ---------- */
 .hero { display: grid; grid-template-columns: 1.08fr .92fr; gap: 56px; align-items: center; padding-block: 64px 70px; }
@@ -82,7 +83,7 @@ mark { background: linear-gradient(transparent 55%, #FFE27A 55%); color: inherit
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; gap: 40px; padding-top: 36px; } }
 
 /* the example record: a ruled sheet with a crimson stamp, a pen mark and a yellow note */
-.example { position: relative; padding: 18px 0 70px 0; }
+.example { position: relative; padding: 18px 0 110px 0; }
 .example .cap { font: 600 17px/1 var(--hand); color: var(--ink-2); margin: 0 0 10px 4px; }
 .sheet { background: var(--card); border: 1px solid var(--rule-2); border-radius: 4px; box-shadow: 0 14px 30px -22px rgba(60,20,25,.45);
   background-image: linear-gradient(90deg, transparent 38px, #F2C9CF 38px, #F2C9CF 39px, transparent 39px); }
@@ -90,6 +91,7 @@ mark { background: linear-gradient(transparent 55%, #FFE27A 55%); color: inherit
 .stamp { display: inline-block; font: 700 10.5px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--crimson);
   border: 1.6px solid var(--crimson); border-radius: 5px; padding: 5px 8px; transform: rotate(-1.5deg); background: var(--card); }
 .sheet h3 { font-size: 19px; margin: 10px 0 6px; }
+.sheet h3 a { color: inherit; text-decoration: none; } .sheet h3 a:hover { color: var(--crimson); text-decoration: underline; }
 .sheet .row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #EDE6DE; font-size: 14px; }
 .sheet .row:last-child { border-bottom: 0; }
 .sheet .row b { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -98,7 +100,7 @@ mark { background: linear-gradient(transparent 55%, #FFE27A 55%); color: inherit
 .struck { text-decoration: line-through; text-decoration-color: var(--pen); text-decoration-thickness: 2px; color: var(--ink-3); }
 .note { background: var(--note); border: 1px solid var(--note-edge); border-radius: 3px; box-shadow: 0 10px 18px -14px rgba(90,70,0,.5); padding: 14px 16px; font-size: 14px; }
 .note .who { font: 600 17px/1 var(--hand); color: var(--ink-2); margin-top: 8px; }
-.example .note { position: absolute; left: -26px; bottom: 0; width: min(330px, 80%); transform: rotate(-2.2deg); }
+.example .note { position: absolute; left: -26px; bottom: 6px; width: min(330px, 80%); transform: rotate(-2.2deg); }
 @media (max-width: 900px) { .example .note { left: 10px; } }
 
 /* ---------- home: sections ---------- */
@@ -234,6 +236,14 @@ td { padding: 9px 12px; border-bottom: 1px solid #F0E9E2; vertical-align: top; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover td { background: #FFFBF6; }
 details.more { margin-top: 10px; }
+.faq details { border-bottom: 1px solid var(--rule); }
+.faq summary { cursor: pointer; padding: 13px 28px 13px 0; font: 600 15.5px/1.4 var(--sans); list-style: none; position: relative; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 4px; top: 10px; font: 400 22px/1 var(--serif); color: var(--crimson); }
+.faq details[open] summary::after { content: "–"; }
+.faq summary:hover { color: var(--crimson); }
+.faq details > div { padding: 0 0 14px; color: var(--ink-2); max-width: 70ch; }
+.faq ul { margin: 6px 0 0; padding-left: 18px; }
 details.more summary { cursor: pointer; color: var(--crimson); font-weight: 600; font-size: 14px; }
 .filter { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
 .filter input { border: 1px solid var(--rule-2); border-radius: 8px; padding: 8px 11px; font: 400 14px var(--sans); background: var(--card); min-width: 220px; }
