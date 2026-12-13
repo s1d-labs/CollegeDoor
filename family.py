@@ -119,7 +119,7 @@ PROBES = [
 ]
 
 # Pilot (lab step 5): seed a small part first, widen after the first pool runs look right. seed_queue keeps existing keys.
-PILOT = {f"{FAMILY}-aishe": lambda i: i["key"].startswith("list-") or i["key"] in ("programs-0000", "programs-0001"),
+PILOT = {   # AISHE pilot (lists + 2 programme batches) passed on 2026-12-13: all batches seeded
          f"{FAMILY}-aicte": lambda i: not i["key"].startswith("courses-") or i["key"] in ("courses-2025-2026-000", "courses-2025-2026-001"),
          f"{FAMILY}-fees-mh": lambda i: i["key"] in ("institutes", "2024-25-00", "2024-25-01"),
          }   # NIRF and JoSAA pilots (2025) passed on 2026-12-13: all years seeded
