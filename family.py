@@ -59,7 +59,32 @@ PROJECTS = [
     },
 ]
 
+AICTE_YEARS = [f"{y}-{y + 1}" for y in range(2026, 2011, -1)]   # 2026-2027 back to 2012-2013 (years in the dashboard JS)
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-naac", "title": "NAAC: institutions with a valid accreditation (grade, CGPA, AISHE id)",
+        "target": "naac.gov.in", "proxy": "", "probe": None,   # naac.gov.in does not send its intermediate certificate
+        "unit_label": "file", "record_label": "accreditation",
+        "items": [{"key": "valid-accreditations", "payload": {"kind": "naac", "expected": 8353}}],
+    },
+    {
+        "name": f"{FAMILY}-ugc", "title": "UGC lists of universities and of colleges under 2(f) / 12B",
+        "target": "www.ugc.gov.in", "proxy": "", "probe": f"{FAMILY}:ugc",
+        "unit_label": "list", "record_label": "institution",
+        "items": [{"key": "universities", "payload": {"kind": "ugc", "list": "universities", "expected": 1307}},
+                  {"key": "colleges", "payload": {"kind": "ugc", "list": "colleges", "expected": 14996}}],
+    },
+    {
+        "name": f"{FAMILY}-aicte", "title": "AICTE approved institutes per academic year",
+        "target": "facilities.aicte-india.org", "proxy": "", "probe": f"{FAMILY}:aicte",
+        "unit_label": "year", "record_label": "institute",
+        "items": [{"key": y, "payload": {"kind": "aicte", "year": y, "expected": 13000}} for y in AICTE_YEARS],
+    },
+]
+
 PROBES = [
+    {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
+    {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},
     {"name": f"{FAMILY}:aishe", "url": "https://aishe.gov.in/", "expect": "AISHE"},   # the API host omits its intermediate cert
     {"name": f"{FAMILY}:nmc", "url": "https://nmc.org.in/", "expect": "National Medical Commission"},
     {"name": f"{FAMILY}:josaa", "url": "https://josaa.nic.in/", "expect": "JoSAA"},

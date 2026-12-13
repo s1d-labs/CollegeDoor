@@ -73,7 +73,10 @@ def do_aishe_programs(hub, s, p):
             raise Skip("time up inside a batch")
         url = (f"{AISHE}/institutes/{aishe_enc(code)}/programs?broadDisciplineCategoryId=&broadDisciplineGroupId="
                f"&levelId=&programId=")
-        yield from parse.aishe_programs(get(hub, s, url).text, code)
+        r = timed_get(hub, s, url, timeout=60)
+        if r is None or r.status_code not in (200, 417):   # 417 = "has not yet participated in any DCF survey": no programmes
+            raise Skip(f"HTTP {getattr(r, 'status_code', 'no answer')} for {code}")
+        yield from parse.aishe_programs(r.text, code)
         pause(hub)
 
 
@@ -155,7 +158,38 @@ def do_josaa(hub, s, p):
     yield from parse.josaa(t, p["year"], p["round"])
 
 
-KINDS = {"aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "josaa": do_josaa}
+# --- NAAC (naac.gov.in): the xlsx of valid accreditations; its name has a date, so read the link from the status page
+NAAC = "https://naac.gov.in"
+
+
+def do_naac(hub, s, p):
+    page = get(hub, s, NAAC + "/index.php/en/2-uncategorised/32-accreditation-status").text
+    m = re.search(r'href="([^"]*Institutions_accredited_by_NAAC_having_valid_accreditation[^"]*\.xlsx)"', page)
+    if not m:
+        raise Skip("no accreditation xlsx link on the status page")
+    url = NAAC + m.group(1) if m.group(1).startswith("/") else m.group(1)
+    pause(hub)
+    data = get(hub, s, url, timeout=180).content
+    hub.upload_many([(f"naac/{url.rsplit('/', 1)[-1]}", data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")])
+    yield from parse.naac(data, url)
+
+
+# --- UGC (www.ugc.gov.in): universities (JSON) and colleges under 2(f) / 12B (one big HTML table)
+def do_ugc(hub, s, p):
+    if p["list"] == "universities":
+        yield from parse.ugc_universities(get(hub, s, "https://www.ugc.gov.in/universitydetails/Getuniversity_details?unitypeID=0").text)
+    else:
+        yield from parse.ugc_colleges(get(hub, s, "https://www.ugc.gov.in/colleges", timeout=300).text)
+
+
+# --- AICTE (facilities.aicte-india.org): approved institutes of one academic year ("1" = all, for every filter)
+def do_aicte(hub, s, p):
+    url = ("https://facilities.aicte-india.org/dashboard/pages/php/approvedinstituteserver.php?method=fetchdata"
+           f"&year={p['year']}&program=1&level=1&institutiontype=1&Women=1&Minority=1&state=1&course=1")
+    yield from parse.aicte_institutes(get(hub, s, url, timeout=600).text, p["year"])   # one call took 257 s
+
+
+KINDS = {"naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes
