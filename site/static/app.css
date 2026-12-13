@@ -83,7 +83,7 @@ section.block > p.sub { color: var(--ink-soft); margin: 0 0 28px; max-width: 60c
 .legend h3 { font: 700 22px/1.2 var(--display); margin: 0 0 8px; }
 .legend p { margin: 0; color: var(--ink-soft); }
 .specimen-record { background: var(--sheet); background-image: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); border: 1.5px solid var(--ink); }
-.specimen-voice { background: var(--sheet); border-left: 10px solid var(--hl); }
+.specimen-voice { background: #FFF5C7; }
 
 /* college page */
 .head { padding-block: 40px 30px; display: grid; grid-template-columns: 1fr auto; gap: 30px; align-items: start; }
@@ -122,7 +122,7 @@ details.more summary { cursor: pointer; color: var(--ink); font-weight: 600; pad
 
 .voices { position: relative; }
 .voices .note { font-size: 14px; color: var(--ink-soft); margin: 0 0 18px; }
-.voice { background: var(--sheet); border-left: 8px solid var(--hl); border-radius: 0 8px 8px 0; padding: 14px 16px; margin-bottom: 14px; }
+.voice { background: #FFF5C7; border-radius: 3px; padding: 14px 16px; margin-bottom: 14px; }
 .voice h3 { font: 600 16px/1.35 var(--body); margin: 0 0 6px; }
 .voice h3 a { text-decoration: none; }
 .voice h3 a:hover { text-decoration: underline; }
