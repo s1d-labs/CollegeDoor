@@ -4,6 +4,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const fmt = n => n == null ? "" : Number(n).toLocaleString("en-IN");
 const lakh = n => n == null ? "" : n >= 100000 ? `₹${(n / 100000).toFixed(n % 100000 ? 1 : 0)} lakh` : `₹${fmt(n)}`;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || !window.gsap;
+if (window.gsap) gsap.config({ nullTargetWarn: false }); // a college page often has no voices or meters to animate
 const q = new URLSearchParams(location.search);
 const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); });
 const shardOf = s => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 256, 0); // same as shard() in build.py
