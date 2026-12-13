@@ -1,49 +1,72 @@
-# family-template
+# collegedoor
 
-Start a new scraping family for the s1d-labs pool. A family is one kind of site (or one platform many sites share); the pool runs
-its code on members' GitHub Actions minutes. This template is a complete, working family for
-[books.toscrape.com](https://books.toscrape.com) (a public site made for scraping practice): copy it, then change it.
+This family collects public records about Indian colleges and universities: the institutions, their programmes and intake,
+medical seats, NIRF rankings with placement and median salary, and JoSAA admission ranks. All data comes from government sites.
+The source research is in [docs/SOURCE.md](docs/SOURCE.md).
 
-## Make your family
+## Already in the lab
 
-1. Ask the hub owner to **add the family** on [scrape.s1d.me/runners](https://scrape.s1d.me/runners) (name, what it scrapes, owner).
-   The hub creates `s1d-labs/<family>` from this template, names the family in `scrape.json`, and makes the owner admin
-   (with the GitHub account they added on home.s1d.me).
-2. Clone it: `gh repo clone s1d-labs/<family>`.
-3. In your repo:
-   - `scrape.json`: set `"family"` to the family name; list your tasks (one command each) and setup steps.
-   - `family.py`: your projects (one queue of work per site), their target hosts, the env your command needs, the queue items,
-     and the health checks.
-   - `crawl.py` (or whatever your tasks run): the scraper.
-   - `README.md`: replace this text with your family's own: what it scrapes, its projects and tasks, and how to run the check.
-     Delete `crawl.py`, `tests/pages/catalogue-page-1.html` and the example test when your own task replaces them.
-4. **Check it**: `scrape-check` in the repo (needs `pip install "scrape-hub-client @ git+https://github.com/s1d-labs/runner@sdk-stable#subdirectory=sdk"`).
-   It runs your setup and task against a local stand-in hub on 3 real items and says what works. The **check** workflow runs it
-   (and `tests/`) on every push.
-5. Run the **setup** workflow (Actions → setup → Run workflow). It registers the projects, puts them in the pool and registers
-   the health checks.
-6. The hub starts runs in members' accounts when the pool is on and there is work. Watch it on scrape.s1d.me.
+Checked on 2026-12-13, before the build.
 
-## What your code gets
-
-The pool worker ([s1d-labs/runner](https://github.com/s1d-labs/runner)) checks out this repo at `main`, runs the `setup` steps from
-`scrape.json`, and for each assignment runs the task's command here with:
-
-| Variable | What |
+| Place | Result |
 |---|---|
-| `SCRAPE_POOL_PROJECT` | the project to work on |
-| `SCRAPE_JOB_INDEX`, `SCRAPE_TOTAL_JOBS` | this worker's slice |
-| `SCRAPE_MAX_HOURS` | how long the command may run |
-| `SCRAPE_HUB_URL` | the hub |
-| your project's `env` | e.g. `SITE` |
+| Hub projects (`scrape_hub.projects`) | No project for colleges, universities, AISHE, NIRF, AICTE, UGC, NAAC, JoSAA or NMC colleges. |
+| Related hub projects | `hospital-nmc` (28,967 records) is the NMC register of doctors, not colleges. `cbse-schools` (33,277 records) and `cisce-scraper-*` are schools. |
+| `tender_dash.sources` | No education source. |
+| `s1d-labs` repos | No repo or code that names aishe.gov.in, nirfindia.org, aicte-india.org, ugc.gov.in, naac.gov.in, josaa, shiksha, collegedunia or careers360. |
+| Planned sources (`india.s1d.me/static/sources.json`) | No college source. |
+| `ws_*` databases | No table about colleges, universities or courses. `ws_nikish` has `clean.school_board` (schools); `ws_om` has `medproc_priority_institutions` (medical procurement). |
 
-Use `scrape_hub_client` (`HubClient`) to claim queue items, store records, upload files and report counters. Exit when there is
-nothing left; the worker then asks the hub for the next assignment.
+## What it collects
 
-## Rules (the full contract is in CLAUDE.md, written for people and for Claude Code)
+| Project | Site | Records | Queue |
+|---|---|---|---|
+| `collegedoor-aishe` | AISHE directory (pdf.aishe.nic.in) | 54,560 colleges, 1,441 universities, 17,135 standalone institutions; the programmes of each (intake, level, duration, mode, discipline) | 3 list items + 293 batches of 250 institutions |
+| `collegedoor-nmc` | NMC (nmc.org.in) | MBBS seats of 839 colleges (140,664 seats); 10,744 PG course rows | 7 pages |
+| `collegedoor-nirf` | NIRF (www.nirfindia.org) | ranked institutions 2021-2025 with scores; from each data PDF: sanctioned intake, placement, median salary, higher studies | 68 ranking pages |
+| `collegedoor-josaa` | JoSAA (josaa.admissions.nic.in) | opening and closing ranks per institute, programme, quota, seat type and gender | 70 items (2016-2025, rounds 1-7) |
 
-- **Be polite.** Use `hub.settings["threads"]` and `delay_ms`, idle while `hub.settings["paused"]`, and report `n_http` and
-  `t_http_s` for every request and `http_<code>` / `http_error` for failures: the hub throttles you from these.
-- **Files go through the hub** (`hub.upload_many`): it signs each upload into the family's bucket (500 GB per member) and stops at
-  the cap. Never put storage keys in this repo.
-- **Public data only**; read the site's terms first. See the team docs on home.s1d.me (Scraping rules).
+Record ids:
+- AISHE: the AISHE code (`C-59634`, `U-0456`, `S-1802`); programmes: `<code>/programs`.
+- NMC: `mbbs/<college_code>`, `pg/<row id>`.
+- NIRF: `<year>/<category>/<NIRF id>`. The NIRF id holds the AISHE code: `IR-E-U-0456` is `U-0456` (field `aishe_code`).
+- JoSAA: `<year>/r<round>/<hash of institute, programme, quota, seat type, gender>`.
+
+Every record has a `kind` field. Each NIRF data PDF goes to the bucket at `collegedoor-nirf/nirf/<year>/<category>/<id>.pdf`.
+
+## Task
+
+One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `aishe-list`, `aishe-programs`, `nmc`, `nirf`,
+`josaa`. The parsers are in `parse.py` and are pure functions.
+
+## How to check it
+
+1. Run the parser tests: `python -m pytest tests -q`.
+2. Run one item without the hub: `python crawl.py --local nmc '{"list": "ug", "page": 1, "per_page": 1000}'`.
+3. Run scrape-check for one project from the box (Indian IP):
+   - `scrape-check --project collegedoor-nmc --items 2`
+   - `scrape-check --project collegedoor-nirf --items 1 --timeout 1500`
+   - `scrape-check --project collegedoor-josaa --items 1 --timeout 1500`
+   - `scrape-check --project collegedoor-aishe --items 1 --timeout 1500`
+4. The `check` workflow runs the tests and scrape-check of `collegedoor-nmc` on each push.
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| Government sources only. No commercial college portal. | Shiksha and CollegePravesh block a plain request with a bot check. Collegedunia, Careers360, GetMyUni and CollegeDekho forbid automated copying in their terms. The same facts come from AISHE, NIRF, NMC and JoSAA. |
+| No social media collection for now. | Reddit, X, Quora and YouTube need a login, a token or an API key, or show a bot check. Arctic Shift (an open Reddit archive) is the only open route; it gave 422 "slow down" to the box. See docs/SOURCE.md section 2. |
+| The AISHE parameter encoding is done in the scraper. | It is a fixed passphrase in the public page's JavaScript, not a login, key or bot check. |
+| One project per site, one task. | The hub caps workers per target host. One task keeps the shared code in one place. |
+| Speed: `max_workers` 2, `threads` 1, `delay_ms` 2000. | Lab rule 4 for new projects. |
+| `proxy="IN"` for the two `.nic.in` projects (AISHE, JoSAA). | Most NIC sites refuse foreign IPs. NMC and NIRF have no proxy; change this if the first runs time out. |
+| No health check for NIRF. | nirfindia.org answers 403 to short User-Agents. The hub's check could hold the work on a site that works. |
+| The AISHE code list is in `data/aishe-codes.txt` (73,136 codes). | The programme batches must exist when the queue is seeded. Refresh the file from the three lists when AISHE grows. |
+| NIRF records keep the parsed tables, not the PDF text. | The PDF is in the bucket. A parser change can read it again. |
+
+## Not done
+
+- College fees. No government source in this family has them. State fee regulatory committees publish them per state.
+- AICTE institutes and course intake, UGC lists, NAAC grades, NIRF 2016-2020, CSAB ranks, JoSAA seat matrix (calls are in docs/SOURCE.md).
+- Social media comments (see Decisions).
+- The pool runs have not started yet: the setup workflow runs after this PR is merged.

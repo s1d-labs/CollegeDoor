@@ -25,8 +25,14 @@ jobs:
           python3 -c "import json; [print(c) for c in json.load(open('scrape.json')).get('setup', [])]" | grep -v "requirements.txt" | while IFS= read -r cmd; do bash -c "$cmd"; done
       - name: Parsing tests
         run: python -m pytest tests -q
-      - name: scrape-check (local stand-in hub, 2 real items)
-        run: scrape-check --items 2
+      # NMC is the fast project (2 JSON pages). The other projects are checked from a team box (README: "Check it").
+      - name: scrape-check (local stand-in hub, 2 real NMC items)
+        run: |
+          if curl -s -m 20 -o /dev/null https://nmc.org.in/; then
+            scrape-check --project collegedoor-nmc --items 2
+          else
+            echo "::notice::nmc.org.in does not answer this runner; scrape-check skipped"
+          fi
       - uses: actions/upload-artifact@v6
         if: ${{ always() }}
         with:

@@ -1,20 +1,56 @@
-"""Parsing tests on a saved page: fast, no network. Add a saved page for every layout your site has."""
 from pathlib import Path
 
-import crawl
+import parse
 
 PAGES = Path(__file__).parent / "pages"
 
 
-def test_catalogue_page_gives_twenty_books():
-    rows = crawl.parse((PAGES / "catalogue-page-1.html").read_text(encoding="utf-8"))
-    assert len(rows) == 20
-    rid, book = rows[0]
-    assert rid == "a-light-in-the-attic_1000"                       # the site's own id: stable across runs
-    assert book["title"] == "A Light in the Attic" and book["price"] == "£51.77" and book["availability"] == "In stock"
-    assert book["url"].startswith("https://books.toscrape.com/catalogue/")
-    assert len({r for r, _ in rows}) == 20                          # no duplicate ids on a page
+def page(name):
+    return (PAGES / name).read_text(encoding="utf-8")
 
 
-def test_an_empty_page_gives_nothing():
-    assert crawl.parse("<html><body>No products</body></html>") == []
+def test_aishe_lists():
+    rows = parse.aishe_list(page("aishe-colleges.json"), "colleges")
+    assert [r for r, _ in rows] == ["C-59634", rows[1][0], rows[2][0]]
+    assert rows[0][1]["universityId"] == "U-0509" and rows[0][1]["kind"] == "aishe-colleges"
+    assert len(parse.aishe_list(page("aishe-universities.json"), "universities")) == 3
+
+
+def test_aishe_programs():
+    [(rid, d)] = parse.aishe_programs(page("aishe-programs-C-59634.json"), "C-59634")
+    assert rid == "C-59634/programs" and d["n_programs"] == 3
+    assert d["programs"][0]["programmeId"]["programme"] == "B.A.-Bachelor of Arts" and d["programs"][0]["intake"] == 153
+
+
+def test_nmc_ug():
+    rows = parse.nmc(page("nmc-ug.json"), "ug")
+    assert rows[0][0] == "mbbs/AN/001/G/1" and rows[0][1]["approved_seat"] == 114
+
+
+def test_nirf_ranking():
+    rows = parse.nirf_ranking(page("nirf-2025-engineering.html"), 2025, "Engineering")
+    rid, d = rows[0]
+    assert rid == "2025/Engineering/IR-E-U-0456" and d["aishe_code"] == "U-0456"
+    assert d["name"] == "Indian Institute of Technology Madras" and d["rank"] == "1" and d["score"] == 88.72
+    assert d["scores"]["TLR (100)"] == 95.7 and d["pdf_url"].endswith("/IR-E-U-0456.pdf")
+    assert len(rows) == 3
+
+
+def test_nirf_pdf():
+    d = parse.nirf_pdf(page("nirf-IR-E-U-0456.txt"))
+    assert d["intake"]["UG [4 Years Program(s)]"]["2023-24"] == 961
+    ug4 = d["placement"]["UG [4 Years Program(s)]"]
+    assert ug4[0] == {"admission_year": "2018-19", "graduation_year": "2021-22", "intake": 488, "admitted": 414, "lateral": 0,
+                      "graduating": 388, "placed": 297, "median_salary": 1700000, "median_salary_text": "1700000(Seventeen",
+                      "higher_studies": 78}
+    pg2 = d["placement"]["PG [2 Years Program(s)]"]   # no lateral-entry columns in PG tables
+    assert pg2[2]["graduating"] == 471 and pg2[2]["placed"] == 448 and pg2[2]["median_salary"] == 1500000 and pg2[2]["lateral"] is None
+    assert len(d["placement"]) == 4
+
+
+def test_josaa():
+    rows = parse.josaa(page("josaa-2025-r6.html"), 2025, 6)
+    assert len(rows) == 3   # header row and the empty last row are skipped
+    d = rows[0][1]
+    assert d["institute"] == "Indian Institute of Technology Bhubaneswar" and d["opening_rank"] == "10922"
+    assert rows[0][0] == parse.josaa(page("josaa-2025-r6.html"), 2025, 6)[0][0]

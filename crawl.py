@@ -1,87 +1,204 @@
-"""The family's `crawl` task (see scrape.json). Try it without the hub: python crawl.py --local [url] The pool worker runs it with the assignment's env and:
-SCRAPE_POOL_PROJECT (which project), SCRAPE_JOB_INDEX / SCRAPE_TOTAL_JOBS (this worker's slice), SCRAPE_MAX_HOURS (time budget).
+"""collegedoor task: one queue item = one list, page or batch of one source. `payload.kind` picks the fetcher.
 
-It claims queue items from the hub, fetches each page politely (threads and delay come from the hub on every call), keeps the
-raw page in the family's bucket (the hub signs the upload; this code never holds a storage key), stores one record per book,
-and reports the standard counters (n_http, t_http_s, http_error, http_<code>) the hub uses for politeness and tracking.
+    python crawl.py                     # pool mode (env from the runner)
+    python crawl.py --local KIND JSON   # one item without the hub, e.g. --local nmc '{"list": "ug", "page": 1}'
 """
-import gzip
-import html
+import base64
+import hashlib
+import io
 import json
 import os
 import re
 import sys
 import time
+from urllib.parse import quote
 
 import requests
-from scrape_hub_client import HubClient, LocalHub, timed_get
+from scrape_hub_client import HubClient, LocalHub, ca_bundle, stop_flag, timed_get, timed_post
 
-PROJECT = os.environ.get("SCRAPE_POOL_PROJECT", "")
-SITE = os.environ.get("SITE", "https://books.toscrape.com")
-DEADLINE = time.time() + float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600 - 120
-UA = "s1d-labs scraper (https://github.com/s1d-labs)"
-BOOK = re.compile(r'<article class="product_pod">.*?<a href="([^"]+)" title="([^"]+)".*?<p class="price_color">([^<]+)</p>.*?'
-                  r'<p class="instock availability">\s*(?:<i[^>]*></i>)?\s*([^<]+?)\s*</p>', re.S)
+import parse
+
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"  # nirfindia.org refuses short UAs
+STOP = stop_flag(install=False)
 
 
-def parse(page):
-    """[(record_id, data)] for the books on one catalogue page. Pure: test it on saved pages."""
-    out = []
-    for href, title, price, stock in BOOK.findall(page):
-        slug = href.rsplit("/", 2)[-2]
-        out.append((slug, {"title": html.unescape(title), "price": price.strip(), "availability": stock.strip(),
-                           "url": SITE + "/catalogue/" + href.lstrip("./")}))
-    return out
+class Skip(Exception):
+    """The item cannot be done now (site error); the hub retries it later."""
 
 
-def local(url):
-    hub = LocalHub()
-    page = fetch(hub, requests.Session(), url)
-    rows = parse(page) if page else []
-    for rid, data in rows:
-        print(json.dumps({"record_id": rid, "data": data}, ensure_ascii=False))
-    print(f"{len(rows)} records, counters {hub.counts}", file=sys.stderr)
+def session():
+    s = requests.Session()
+    s.headers["User-Agent"] = UA
+    s.verify = ca_bundle()   # several of these servers do not send their intermediate certificate
+    return s
 
 
-def fetch(hub, session, url):
-    r = timed_get(hub, session, url, timeout=30, headers={"User-Agent": UA})    # counts n_http, t_http_s, http_<code>, http_error
+def pause(hub):
+    time.sleep(max(2.0, hub.settings.get("delay_ms", 2000) / 1000))
+
+
+def get(hub, s, url, **kw):
+    r = timed_get(hub, s, url, timeout=kw.pop("timeout", 60), **kw)
     if r is None or r.status_code != 200:
-        return None
-    if not r.encoding or r.encoding.lower() == "iso-8859-1":     # no charset declared: requests guesses Latin-1; trust the content
-        r.encoding = r.apparent_encoding or "utf-8"
-    return r.text
+        raise Skip(f"HTTP {getattr(r, 'status_code', 'no answer')} {url[:120]}")
+    return r
+
+
+# --- AISHE (pdf.aishe.nic.in). The public page encodes each query value with AES and a passphrase that is in its own
+# JavaScript (getEncryptedValue). We do the same encoding; there is no login, key or token.
+AISHE = "https://pdf.aishe.nic.in/aisheinstitutemanagement/institutionDirectory%20"
+AISHE_LISTS = {"colleges": "getCollegeList", "universities": "getUniversityList", "standalone": "getStandaloneList"}
+
+
+def aishe_enc(value):
+    from cryptography.hazmat.primitives import padding
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    iv, salt = os.urandom(16), os.urandom(32)
+    key = hashlib.pbkdf2_hmac("sha1", b"0123456789123456", salt, 1000, 16)   # CryptoJS.PBKDF2 defaults
+    pad = padding.PKCS7(128).padder()
+    enc = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
+    ct = enc.update(pad.update(str(value).encode()) + pad.finalize()) + enc.finalize()
+    return quote(base64.b64encode(f"{iv.hex()}::{salt.hex()}::{base64.b64encode(ct).decode()}".encode()).decode(), safe="")
+
+
+def do_aishe_list(hub, s, p):
+    a, y = aishe_enc("ALL"), aishe_enc(p.get("survey_year", 2023))
+    url = f"{AISHE}/{AISHE_LISTS[p['list']]}?districtcode={a}&stateCode={a}&typeid={a}&surveyYear={y}&universityId=&universityType="
+    yield from parse.aishe_list(get(hub, s, url, timeout=180).text, p["list"])
+
+
+def do_aishe_programs(hub, s, p):
+    for code in p["codes"]:
+        if STOP.is_set() or time.time() > DEADLINE:
+            raise Skip("time up inside a batch")
+        url = (f"{AISHE}/institutes/{aishe_enc(code)}/programs?broadDisciplineCategoryId=&broadDisciplineGroupId="
+               f"&levelId=&programId=")
+        yield from parse.aishe_programs(get(hub, s, url).text, code)
+        pause(hub)
+
+
+# --- NMC (nmc.org.in): JSON lists of medical colleges and seats
+def do_nmc(hub, s, p):
+    path = "list" if p["list"] == "ug" else "pg-list"
+    url = f"https://nmc.org.in/college-courses/{path}?page={p['page']}&per_page={p['per_page']}"
+    yield from parse.nmc(get(hub, s, url, timeout=120).text, p["list"])
+
+
+# --- NIRF (nirfindia.org): ranking table + each ranked institution's data PDF (placements, median salary, intake)
+def do_nirf(hub, s, p):
+    year, cat = p["year"], p["category"]
+    rows = parse.nirf_ranking(get(hub, s, f"https://www.nirfindia.org/Rankings/{year}/{cat}Ranking.html").text, year, cat)
+    for rid, d in rows:
+        if not d["pdf_url"]:
+            yield rid, d
+            continue
+        if STOP.is_set() or time.time() > DEADLINE:
+            raise Skip("time up inside an item")
+        pause(hub)
+        r = timed_get(hub, s, d["pdf_url"], timeout=90)
+        if r is None or r.status_code != 200 or not r.content.startswith(b"%PDF"):
+            d["pdf_status"] = getattr(r, "status_code", None)
+            hub.failure("nirf-pdf", rid, f"pdf not loaded: {d['pdf_status']}", url=d["pdf_url"])
+            yield rid, d
+            continue
+        [up] = hub.upload_many([(f"nirf/{year}/{cat}/{d['institute_id']}.pdf", r.content, "application/pdf")])
+        d["pdf"] = {"key": up.get("key"), "bytes": len(r.content), "sha256": up.get("sha256")}
+        try:
+            d.update(parse.nirf_pdf(pdf_text(r.content)))
+        except Exception as e:   # a broken PDF keeps the ranking row; the PDF is in the bucket for a re-parse
+            d["pdf_error"] = f"{type(e).__name__}: {e}"[:200]
+        yield rid, d
+
+
+def pdf_text(data):
+    import pypdf
+    reader = pypdf.PdfReader(io.BytesIO(data))
+    return "\n".join(pg.extract_text(extraction_mode="layout") for pg in reader.pages)
+
+
+# --- JoSAA (josaa.admissions.nic.in): opening and closing ranks per year and round (ASP.NET form, 7 postbacks)
+JOSAA = "https://josaa.admissions.nic.in/applicant/seatmatrix/openingclosingrankarchieve.aspx"
+_P = "ctl00$ContentPlaceHolder1$"
+
+
+def _form(t):
+    return {m.group(1): m.group(2) for m in
+            re.finditer(r'<input type="hidden" name="([^"]+)" id="[^"]*" value="([^"]*)"', t)}
+
+
+def _options(t, name):
+    m = re.search(r'name="' + re.escape(_P + name) + r'".*?</select>', t, re.S)
+    return re.findall(r'value="([^"]*)"', m.group(0)) if m else []
+
+
+def do_josaa(hub, s, p):
+    import html
+    t = get(hub, s, JOSAA).text
+    sel = {}
+    for name, value in [("ddlYear", str(p["year"])), ("ddlroundno", str(p["round"])), ("ddlInstype", "ALL"),
+                        ("ddlInstitute", "ALL"), ("ddlBranch", "ALL"), ("ddlSeatType", "ALL")]:
+        if value not in _options(t, name):
+            if name in ("ddlYear", "ddlroundno"):
+                return   # the year has no such round: done, 0 records
+            raise Skip(f"{name}={value} not offered")
+        sel[name] = value
+        d = {k: html.unescape(v) for k, v in _form(t).items()}
+        d.update({_P + k: v for k, v in sel.items()})
+        d["__EVENTTARGET"] = "" if name == "ddlSeatType" else _P + name
+        if name == "ddlSeatType":
+            d[_P + "btnSubmit"] = "Submit"
+        pause(hub)
+        r = timed_post(hub, s, JOSAA, data=d, timeout=180)
+        if r is None or r.status_code != 200:
+            raise Skip(f"postback {name}: HTTP {getattr(r, 'status_code', 'no answer')}")
+        t = r.text
+    yield from parse.josaa(t, p["year"], p["round"])
+
+
+KINDS = {"aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "josaa": do_josaa}
+BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
+DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
+CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes
+
+
+def run_item(hub, s, item):
+    n = 0
+    for rid, data in KINDS[item["payload"]["kind"]](hub, s, item["payload"]):   # recorded as they come: a stopped batch keeps its part
+        hub.record(rid, data)
+        n += 1
+    return n
 
 
 def main():
-    hub = HubClient(PROJECT, job_index=int(os.environ.get("SCRAPE_JOB_INDEX", "0")), total_jobs=int(os.environ.get("SCRAPE_TOTAL_JOBS", "1")))
-    session = requests.Session()
+    if sys.argv[1:2] == ["--local"]:
+        hub, payload = LocalHub(), {"kind": sys.argv[2], **json.loads(sys.argv[3])}
+        print(run_item(hub, session(), {"key": "local", "payload": payload}), "records", hub.counts, file=sys.stderr)
+        return
+    stop_flag()
+    hub = HubClient(os.environ["SCRAPE_POOL_PROJECT"], job_index=int(os.environ.get("SCRAPE_JOB_INDEX", 0)),
+                    total_jobs=int(os.environ.get("SCRAPE_TOTAL_JOBS", 1)))
+    s = session()
     try:
-        while time.time() < DEADLINE:
+        while time.time() < CLAIM_UNTIL and not STOP.is_set():
             if hub.settings.get("paused"):
-                time.sleep(30)                          # the hub holds us (site down, or the family owner paused it)
+                time.sleep(30)
                 continue
             items = hub.claim(1, steal=True, retry_failed=True)
             if not items:
-                break                                   # nothing left for this project: exit, the worker asks the hub for more
+                break
             item = items[0]
-            page = fetch(hub, session, item["payload"]["url"])
-            if page is None:
-                hub.complete([item["key"]], "failed", error="page did not load")
+            try:
+                n = run_item(hub, s, item)
+            except (Skip, requests.RequestException, ValueError) as e:
+                hub.complete([item["key"]], "failed", error=f"{type(e).__name__}: {e}"[:200])
                 continue
-            hub.upload_many([(f"pages/{item['key']}.html.gz", gzip.compress(page.encode()), "application/gzip")])
-            rows = parse(page)
-            for rid, data in rows:
-                hub.record(rid, {**data, "page": item["key"]})
-            hub.complete([item["key"]], "done", fetched=len(rows))
-            time.sleep(max(0.5, hub.settings.get("delay_ms", 0) / 1000))
-        hub.close()
+            hub.complete([item["key"]], "done", fetched=n)
+            pause(hub)
+        hub.close("failed", "stopped by signal") if STOP.is_set() else hub.close()
     except BaseException as e:
         hub.close("failed", f"{type(e).__name__}: {e}"[:200])
         raise
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--local"]:
-        local(sys.argv[2] if len(sys.argv) > 2 else SITE + "/catalogue/page-1.html")
-    else:
-        main()
+    main()
