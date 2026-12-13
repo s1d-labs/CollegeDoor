@@ -320,9 +320,19 @@ def _rank(link):
     return {"naac": 2, "disclosure": 3, "placement": 4}.get(link["topic"], 9) + (7 if link["pdf"] else 0)
 
 
+def _site_get(hub, s, url, **kw):
+    """timed_get for links found on college pages: a malformed URL ("www..x.in", "[contact-form-7 ...]") -> "bad url", not a crash."""
+    try:
+        return timed_get(hub, s, url, **kw), None
+    except ValueError as e:   # urllib3 LocationParseError and requests InvalidURL are ValueErrors
+        return None, f"bad url: {e}"[:120]
+
+
 def _fetch_pdf(hub, s, url):
     """-> (bytes or None, reason). Streams so a huge file is cut off at PDF_CAP, not loaded."""
-    r = timed_get(hub, s, url, timeout=90, stream=True)
+    r, bad = _site_get(hub, s, url, timeout=90, stream=True)
+    if bad:
+        return None, bad
     if r is None or r.status_code != 200:
         return None, f"HTTP {getattr(r, 'status_code', 'no answer')}"
     with r:
@@ -345,9 +355,9 @@ def do_college_site(hub, s, p):
             return None
         left[0] -= 1
         pause(hub)
-        r = timed_get(hub, s, url, timeout=30)
+        r, bad = _site_get(hub, s, url, timeout=30)
         if r is None or r.status_code != 200:
-            why[0] = f"HTTP {r.status_code}" if r is not None else "no answer"
+            why[0] = bad or (f"HTTP {r.status_code}" if r is not None else "no answer")
             if r is not None and "cf-chl" in r.text[:20000]:
                 why[0] = "bot check"   # a gate (lab rule 2): recorded, not passed
             return None

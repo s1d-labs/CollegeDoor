@@ -442,8 +442,12 @@ def site_links(text, base_url):
         href = a["href"].strip()
         if href.startswith(("mailto:", "tel:", "javascript:", "#")):
             continue
-        url = urljoin(base_url, href).split("#")[0]
-        u = urlsplit(url)
+        try:
+            url = urljoin(base_url, href).split("#")[0]
+            u = urlsplit(url)
+            u.hostname   # raises on a bad bracketed host ("http://[contact-form-7 id=...]")
+        except ValueError:
+            continue
         host = _site_root(u.hostname)
         if u.scheme not in ("http", "https") or not host or not (host == root or host.endswith("." + root) or root.endswith("." + host)):
             continue

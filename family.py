@@ -145,6 +145,7 @@ PROJECTS += [
     {
         "name": f"{FAMILY}-pci", "title": "PCI: approved pharmacy institutions, courses, intake and approval years",
         "target": "www.pci.gov.in", "proxy": "IN", "probe": f"{FAMILY}:pci",
+        "reset_failed": True,   # the first run (2026-12-13) was an older job that did not know kind "pci"; 8 small lists
         "unit_label": "list", "record_label": "institution",
         "items": [{"key": k, "payload": {"kind": "pci", "list": k, "path": path, "expected": n}} for k, (path, n) in PCI_LISTS.items()],
     },
