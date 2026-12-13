@@ -76,6 +76,26 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 | Monthly refresh from 2027-01: the setup workflow runs on the 1st of each month, and whole-list items get the month in their key. | The lists change during the year (new colleges, seats, accreditations, fee orders). A new key runs again; record ids stay the same, so records are updated in place. NIRF and JoSAA years do not change after they are published. |
 | NIRF records keep the parsed tables, not the PDF text. | The PDF is in the bucket. A parser change can read it again. |
 
+## Site
+
+`site/` builds a static search site, like schooldoor.in but for colleges. It runs on the box, not in the pool.
+
+1. Export the hub records to TSV files (one connection at a time):
+   `psql -d scrape_hub -c "\copy (select record_id, data from records where project='collegedoor-aishe') to 'aishe.tsv'"`.
+   Do the same for `naac` and `nirf`, and for `ws_trideep.collegedoor_reddit_posts` to `reddit-posts.tsv`.
+2. Build: `python3 -I site/build.py EXPORT_DIR OUT_DIR`.
+3. Look at it: `cd OUT_DIR && python3 -m http.server 8765`.
+
+What the build does:
+
+- It keeps every AISHE college and university (73,136 on 2026-12-13) in the search list.
+- The search is fuzzy (MiniSearch in the browser). It also finds short forms (IIT Bombay, IITB, NIT Trichy, BITS, DTU), the
+  initials of a name and old city names (Bombay, Madras, Calcutta).
+- NAAC and NIRF join on the AISHE code: an exact link.
+- Reddit posts join on names and short forms: an indicator, not a certain link. An alias that fits two colleges is not used.
+  Short all-caps forms (VIT, DTU) match only in capitals. The links go to `ws_trideep.collegedoor_reddit_links`.
+- Output: three pages, `data/search.json` (8.4 MB) and 256 shard files with the college details.
+
 ## Not done
 
 - College fees of other states. Maharashtra and Gujarat are built. docs/SOURCE.md section 4 lists the other states and why they wait.
