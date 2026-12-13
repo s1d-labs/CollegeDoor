@@ -349,3 +349,19 @@ def makaut_placement(text, year):
             if c:
                 companies[c] = companies.get(c, 0) + 1
     return {"kind": "makaut-placement", "year": year, "students_placed": len(rows), "by_course": courses, "by_company": companies}
+
+
+def hstes(text, course, session):
+    """Haryana HSTES 'Institute wise Placements': one row per institute and branch (government institutes report most)."""
+    soup = BeautifulSoup(text, "html.parser")
+    t = soup.find("table", id="ContentPlaceHolder1_GVPlacementSummary")
+    out = []
+    for tr in t.find_all("tr") if t else []:
+        cells = [" ".join(td.get_text(" ", strip=True).split()) for td in tr.find_all("td", recursive=False)]
+        if len(cells) != 9 or not cells[1]:   # the footer row is empty
+            continue
+        inst, branch = cells[1], cells[2]
+        rid = f"hstes/{course}/{session}/" + hashlib.sha1(f"{inst}|{branch}".encode()).hexdigest()[:16]
+        out.append((rid, {"kind": "hstes-placement", "course": course, "session": session, "institute": inst, "branch": branch,
+                          **dict(zip(["intake", "appeared", "eligible", "placed", "self_employed", "higher_study"], map(_num, cells[3:])))}))
+    return out

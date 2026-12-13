@@ -146,3 +146,10 @@ def test_makaut_placement_counts_only():
     assert d["by_course"]["BTech IT"] == 7 and d["by_course"]["M.Tech Information Security"] == 1
     assert d["by_company"]["Infosys"] == 10 and d["by_company"]["Centre for Social Science and Research Kolkata"] == 1
     assert "Student" not in str(d)
+
+
+def test_hstes():
+    rows = parse.hstes((PAGES / "hstes-btech-2021-25.html").read_text(), "B.E./B.Tech", "2021-25")
+    assert len(rows) == 39 and len({r for r, _ in rows}) == 39
+    d = dict(rows)[next(r for r, d in rows if d["branch"] == "Bio Medical Engg.")]
+    assert d["institute"].startswith("Deen Bandhu Chhotu Ram University") and (d["intake"], d["placed"]) == (30, 9)

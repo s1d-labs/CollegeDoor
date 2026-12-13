@@ -275,7 +275,34 @@ def do_makaut_placement(hub, s, p):
     yield f"makaut/{p['year']}", {**d, "source_url": url, "aishe_code": "U-0592", "pdf": {"key": up.get("key"), "sha256": up.get("sha256")}}
 
 
-KINDS = {"wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+HSTES = "https://hstes.org.in/PlacementData"
+_H = "ctl00$ContentPlaceHolder1$"
+
+
+def do_hstes(hub, s, p):
+    """Haryana HSTES placement table: one ASP.NET postback to pick the course, then one search per session (all institutes)."""
+    page = get(hub, s, HSTES).text
+    pick = {**_form(page), "__EVENTTARGET": _H + "ddCourse", _H + "ddCourse": p["course"]}
+    pause(hub)
+    r = timed_post(hub, s, HSTES, data=pick, timeout=90)
+    if r is None or r.status_code != 200:
+        raise Skip(f"HTTP {getattr(r, 'status_code', 'no answer')} picking course {p['course']}")
+    page = r.text
+    m = re.search(r'name="' + re.escape(_H + "ddSession") + r'".*?</select>', page, re.S)
+    for session in re.findall(r'value="([^"]+)"', m.group(0)) if m else []:
+        if STOP.is_set() or time.time() > DEADLINE:
+            raise Skip("time up inside an item")
+        form = {**_form(page), "__EVENTTARGET": "", _H + "ddCourse": p["course"], _H + "ddSession": session,
+                _H + "ddInstType": "'Govt','Aided','Private'", _H + "dddistrict": "All", _H + "ddinstitute": "All",
+                _H + "ddBranch": "All", _H + "btnSubmit": "Search"}
+        pause(hub)
+        r = timed_post(hub, s, HSTES, data=form, timeout=90)
+        if r is None or r.status_code != 200:
+            raise Skip(f"HTTP {getattr(r, 'status_code', 'no answer')} session {session}")
+        yield from parse.hstes(r.text, p["course_name"], session)
+
+
+KINDS = {"hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes
