@@ -73,6 +73,7 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 | `proxy="IN"` for AISHE, JoSAA, NAAC and AICTE. | Most Indian government sites refuse foreign IPs. In the pilot, AICTE gave GitHub runners only connection errors and NAAC no answer. nmc.org.in answers GitHub runners (CI). NIRF and UGC have no proxy. |
 | No health check for NIRF and NAAC. | nirfindia.org answers 403 to short User-Agents. naac.gov.in does not send its intermediate certificate. The hub's check could hold the work on a site that works. |
 | The AISHE code list is in `data/aishe-codes.txt` (73,136 codes). | The programme batches must exist when the queue is seeded. Refresh the file from the three lists when AISHE grows. |
+| Monthly refresh from 2027-01: the setup workflow runs on the 1st of each month, and whole-list items get the month in their key. | The lists change during the year (new colleges, seats, accreditations, fee orders). A new key runs again; record ids stay the same, so records are updated in place. NIRF and JoSAA years do not change after they are published. |
 | NIRF records keep the parsed tables, not the PDF text. | The PDF is in the bucket. A parser change can read it again. |
 
 ## Not done

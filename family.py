@@ -126,3 +126,17 @@ PILOT = {f"{FAMILY}-aishe": lambda i: i["key"].startswith("list-") or i["key"] i
 for _p in PROJECTS:
     if _p["name"] in PILOT:
         _p["items"] = [i for i in _p["items"] if PILOT[_p["name"]](i)]
+
+# Monthly refresh: the setup workflow runs on the 1st of each month. Items that read a whole list get the month in their key,
+# so the new key runs again; record ids do not change, so the records are updated in place. First refresh: 2027-01.
+import datetime as _dt
+
+_MONTH = _dt.date.today().strftime("%Y-%m")
+_REFRESH = {f"{FAMILY}-aishe": lambda k: k.startswith("list-"), f"{FAMILY}-nmc": lambda k: True,
+            f"{FAMILY}-naac": lambda k: True, f"{FAMILY}-ugc": lambda k: True, f"{FAMILY}-fees-gj": lambda k: True,
+            f"{FAMILY}-fees-mh": lambda k: k == "institutes", f"{FAMILY}-aicte": lambda k: k in ("2025-2026", "2026-2027")}
+if _MONTH > "2026-12":
+    for _p in PROJECTS:
+        for _i in _p["items"]:
+            if _REFRESH.get(_p["name"], lambda k: False)(_i["key"]):
+                _i["key"] += f"-m{_MONTH}"
