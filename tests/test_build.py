@@ -1,4 +1,6 @@
 import sys
+
+import pytest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "site"))
@@ -30,6 +32,7 @@ def test_mkey():
 def test_towns_and_match_place():
     assert build.towns("Kalpetta, Dist. Wayanad - 673 121") == ["Kalpetta", "Wayanad"]
     assert build.towns("Baswa Road, Bandikui, Dist. Dausa – 303 313") == ["Bandikui", "Dausa"]   # a road is not a town
+    pytest.importorskip("rapidfuzz")   # the site build needs it; the scraper (and CI) does not
     colleges = {"C-1": {"name": "N. M. S. M. Government College, Kalpetta"}, "C-2": {"name": "Government College, Sojat City"},
                 "C-3": {"name": "Parul Institute of Hotel Management and Catering Technology"}}
     codes = list(colleges)
