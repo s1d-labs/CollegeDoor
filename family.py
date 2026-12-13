@@ -64,3 +64,11 @@ PROBES = [
     {"name": f"{FAMILY}:nmc", "url": "https://nmc.org.in/", "expect": "National Medical Commission"},
     {"name": f"{FAMILY}:josaa", "url": "https://josaa.nic.in/", "expect": "JoSAA"},
 ]
+
+# Pilot (lab step 5): seed a small part first, widen after the first pool runs look right. seed_queue keeps existing keys.
+PILOT = {f"{FAMILY}-aishe": lambda i: i["key"].startswith("list-") or i["key"] in ("programs-0000", "programs-0001"),
+         f"{FAMILY}-nirf": lambda i: i["payload"]["year"] == 2025,
+         f"{FAMILY}-josaa": lambda i: i["payload"]["year"] == 2025}
+for _p in PROJECTS:
+    if _p["name"] in PILOT:
+        _p["items"] = [i for i in _p["items"] if PILOT[_p["name"]](i)]
