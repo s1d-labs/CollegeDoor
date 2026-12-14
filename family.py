@@ -144,7 +144,7 @@ PCI_LISTS = {   # list name -> page path; rows on 2026-12-13
 PROJECTS += [
     {
         "name": f"{FAMILY}-pci", "title": "PCI: approved pharmacy institutions, courses, intake and approval years",
-        "target": "www.pci.gov.in", "proxy": "IN", "probe": f"{FAMILY}:pci",
+        "target": "www.pci.gov.in", "proxy": "IN", "probe": None,   # the hub probe gets 403; workers through the proxies get 200 (2026-12-14)
         "reset_failed": True,   # the first run (2026-12-13) was an older job that did not know kind "pci"; 8 small lists
         "unit_label": "list", "record_label": "institution",
         "items": [{"key": k, "payload": {"kind": "pci", "list": k, "path": path, "expected": n}} for k, (path, n) in PCI_LISTS.items()],
@@ -157,7 +157,6 @@ PROBES = [
     {"name": f"{FAMILY}:aishe", "url": "https://aishe.gov.in/", "expect": "AISHE"},   # the API host omits its intermediate cert
     {"name": f"{FAMILY}:nmc", "url": "https://nmc.org.in/", "expect": "National Medical Commission"},
     {"name": f"{FAMILY}:josaa", "url": "https://josaa.nic.in/", "expect": "JoSAA"},
-    {"name": f"{FAMILY}:pci", "url": "https://www.pci.gov.in/en/", "expect": "Pharmacy Council"},
 ]
 
 # Pilot (lab step 5): seed a small part first, widen after the first pool runs look right. seed_queue keeps existing keys.
