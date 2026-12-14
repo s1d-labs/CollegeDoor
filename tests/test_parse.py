@@ -313,3 +313,72 @@ def test_bihar():
     buddha = [r for r in rows if r["institute"].startswith("BUDDHA")]   # the name wraps onto the line above the row
     assert buddha[0]["institute"] == "BUDDHA HOSPITAL AND RESEARCH INSTITUTE, GAYA-DOBHI ROAD, NH- 22, KHARANTI MORE, GAYA-823004"
     assert buddha[0]["ranks"] == {"neet_open": 522232, "neet_close": 1188632, "ur_open": 4108, "ur_close": 5598}
+
+
+def test_nic_json():
+    name, rows = parse.nic_json((PAGES / "nic-csab.json").read_text())
+    assert name == "CSAB-NEUT Engineering & Architecture Counselling 2025" and len(rows) == 4
+    assert rows[0]["InstituteName"] == "P S G College of Technology, Peelamedu, Coimbatore, Tamil Nadu"
+    assert (rows[0]["opening_rank"], rows[0]["closing_rank"], "rank_rounded" in rows[0]) == (349586, 499665, False)
+    assert rows[3]["closing_rank"] == 1078880 and rows[3]["rank_rounded"] is True   # "1.07888e+006": the last digits are lost
+    assert parse.nic_json('{"d":""}') == ("", [])   # a board with nothing published
+
+
+def test_mp_dte():
+    title, rows, bad = parse.mp_dte((PAGES / "mp-dte.bbox.html").read_text())
+    assert bad == 0 and "FIRST ROUND 2025" in title
+    assert rows[0] == {"sno": 1, "inst_type": "private", "fw": "N", "opening_rank": 921972, "closing_rank": 921972, "category": "EWS",
+                       "allotted": 1, "institute": "Acropolis Institute of Technology & Research, Indore (2005)", "branch": "CE"}
+    title, rows, bad = parse.mp_dte((PAGES / "mp-dte-wrap.bbox.html").read_text())   # the name wraps above and below the row line
+    assert bad == 0 and [r["sno"] for r in rows] == [773, 774] and rows[1]["category"] == "FW/OP" and rows[1]["mp_domicile"] == "Y"
+    assert {r["institute"] for r in rows} == {"Madhav Institute of Technology and Science, Gwalior (1957) (Deemed University)"}
+
+    # 2025 round 2: an eligible category column before the allotted one, and a name that wraps right below the page header
+    title, rows, bad = parse.mp_dte((PAGES / "mp-dte-sr.bbox.html").read_text())
+    assert bad == 0 and rows == [{"sno": 146, "inst_type": "private", "fw": "N", "opening_rank": 1432625, "closing_rank": 1432625,
+                                  "category": "UR/X/OP", "allotted": 1, "eligible_category": "ST/X/F",
+                                  "institute": "BADERIA GLOBAL INSTITUTE OF ENGINEERING & MANAGEMENT, JABALPUR", "branch": "CSE"}]
+    # 2026 round 2: a category that wraps ("UR/X/OP (After" above the row line, "Conversion)" below, beside the wrapped name)
+    title, rows, bad = parse.mp_dte((PAGES / "mp-dte-cat.bbox.html").read_text())
+    assert bad == 0 and [(r["sno"], r["category"], r["allotted"]) for r in rows] == [(78, "UR/X/OP", 23), (79, "UR/X/OP (After Conversion)", 6)]
+    assert rows[1]["institute"] == "BADERIA GLOBAL INSTITUTE OF ENGINEERING & MANAGEMENT, JABALPUR"
+
+def test_clat():
+    # the header and the cut-off table of the NLSIU list 1 file; the per-candidate rows are left out of the fixture
+    title, inst, bad, rows = parse.clat((PAGES / "clat.txt").read_text())
+    assert (title, inst, bad, len(rows)) == ("Provisional 1st List - CLAT 2026 - UG", "National Law School of India University (NLSIU), Bengaluru", 0, 13)
+    assert rows[0] == {"part": "vertical", "reservation": "General (General)", "seats": 121, "air_cutoff": 101, "category_rank_cutoff": 101, "code": "General"}
+    assert rows[5]["reservation"] == "Seats for Karnataka Students in addition to Clause (c) (KA-Students)" and rows[5]["code"] == "KA-Students"
+    assert rows[-1] == {"part": "horizontal", "reservation": "Women (W)", "seats": 90, "air_cutoff": None, "category_rank_cutoff": None, "code": "W"}
+
+    # NUALS list 5 (PG): "-" for groups with no allotment
+    title, inst, bad, rows = parse.clat((PAGES / "clat-nuals.txt").read_text())
+    assert bad == 0 and inst == "The National University of Advanced Legal Studies (NUALS), Kochi" and len(rows) == 17
+    assert rows[0] == {"part": "vertical", "reservation": "Transgenders (Kerala) (T-KL)", "seats": 2, "air_cutoff": None, "category_rank_cutoff": None, "code": "T-KL"}
+    assert rows[1]["air_cutoff"] == 1382 and rows[-1]["code"] == "PWD" and rows[-1]["air_cutoff"] == 3878
+    assert parse.clat(" 1st List - CLAT 2026 - UG\nX\nCut-Off Rank Table\n Backward Class (Muslim) of Tamil Nadu (BCM-TN)   1   43806#   34#\n")[3][0] == {
+        "part": "", "reservation": "Backward Class (Muslim) of Tamil Nadu (BCM-TN)", "seats": 1, "air_cutoff": 43806, "category_rank_cutoff": 34,
+        "by_horizontal": True, "code": "BCM-TN"}   # "#": allotted because of a horizontal condition
+
+def test_imu():
+    # made-up rows in the layouts of two IMU 2026 lists: the real lists name candidates, so none is kept here
+    title, bad, groups = parse.imu((PAGES / "imu.txt").read_text())
+    assert title.startswith("First Provisional Admission list") and bad == 0
+    assert groups == [{"programme": "BSC-CCN", "allotted_category": "OBC", "count": 1, "min_rank": 9, "max_rank": 9},
+                      {"programme": "BSC-CCN", "allotted_category": "UR", "count": 1, "min_rank": 2, "max_rank": 2},
+                      {"programme": "BSC-NVMUM", "allotted_category": "UR", "count": 1, "min_rank": 1, "max_rank": 1},
+                      {"programme": "BTME-KOL", "allotted_category": "SC", "count": 1, "min_rank": 40, "max_rank": 40},
+                      {"programme": "BTME-KOL", "allotted_category": "SC", "special_state": "North Eastern State", "count": 1, "min_rank": 50, "max_rank": 50}]
+    title, bad, groups = parse.imu((PAGES / "imu-mba.txt").read_text())   # here the allotted category follows the programme
+    assert [(g["programme"], g["allotted_category"]) for g in groups] == [("MBAITLM-CHE", "UR"), ("MBAPSM-CHE", "UR")]
+
+
+def test_ipmat():
+    rows = parse.ipmat((PAGES / "ipmat-rohtak.txt").read_text())   # IIM Rohtak summary 2026
+    assert len(rows) == 10 and rows[0] == {"table": "rohtak-cutoff", "category": "General", "cutoff_marks": 363, "female": 160, "male": 293, "total": 453}
+    assert rows[-1]["category"] == "DAP-ST" and rows[-1]["cutoff_marks"] == 215
+    rows = parse.ipmat((PAGES / "ipmat-indore.txt").read_text())   # IIM Indore RTI summary 2026: sectional cut-offs, then ATS range
+    assert [r["table"] for r in rows] == ["indore-sectional"] * 6 + ["indore-ats"] * 6
+    assert rows[1] == {"table": "indore-sectional", "category": "General", "quant_sa_cutoff": 28, "quant_mcq_cutoff": 27, "verbal_cutoff": 111,
+                       "female": 68, "male": 225, "total": 293}
+    assert rows[7] == {"table": "indore-ats", "category": "General", "count": 293, "min_ats": 50.25931, "max_ats": 91.00643}

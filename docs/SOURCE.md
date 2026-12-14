@@ -354,7 +354,7 @@ Built on 2026-12-14 (kind `state-pdf`, one PDF for each queue item; the PDF goes
 - Bihar: only the current year is online. UGEAC 2026 round 1 prints 4 seat groups twice with other ranks; both are kept (the record id has a number).
 - The site shows the seats open to every candidate with a category. Kannada medium, rural, Hyderabad-Karnataka, TFWS, ex-servicemen, PH, management, NRI, dependent and `E-` quota seats stay in the records only.
 
-Next: MP DTE (a form with three postbacks and no CAPTCHA, 2025).
+MP DTE is built: see section 15.
 
 Not possible from the box on 2026-12-14:
 
@@ -362,3 +362,54 @@ Not possible from the box on 2026-12-14:
 - Telangana TG EAPCET: "Website Offline" (503). AP EAPCET: no last-rank file out of season. Rajasthan REAP: the domain goes to an unrelated site.
 - Maharashtra state NEET (medicalug2025.mahacet.org): a login page (gated).
 - Karnataka NEET and West Bengal medical (WBMCC) give one row for each candidate. They can be used only as totals for each seat group.
+
+## 15. Other counselling: MP DTE, NIC boards, CLAT, IMU CET, IPMAT (built 2026-12-14)
+
+| Project | Kind | Source | Items | Rows read (local run, 2026-12-14) |
+|---|---|---|---|---|
+| `collegedoor-mp` | `state-pdf`, fmt `mp-dte` | DTE Madhya Pradesh, `dte.mponline.gov.in/Quick%20Links/OnlineCounselling/<year>/OPCL/BE/BE_<round>_<year>.pdf` | 12 (2024-2026; rounds RF, FU, SR, TR) | 19,969 (2 unread rows, both 2024) |
+| `collegedoor-nic` | `nic-json` | NIC counselling service, `admissions.nic.in/ecounsapi/admissionapi/api/cmsservice.asmx/getConfiguredORCRInfo?boardId=<id>` | 139 board years (`nic_boards.json`) | 189,523 from 137 boards (2 boards: no data) |
+| `collegedoor-clat` | `clat` | Consortium of NLUs, `s3.ap-south-1.amazonaws.com/files2026.consortiumofnlus.ac.in/list<n>/<UG or PG>-<NLU>-2026.pdf` | 315 files (`clat_lists.json`; lists 1-5) | 3,801 (0 unread) |
+| `collegedoor-imu` | `imu` | Indian Maritime University, `www.imu.edu.in/imunew/uploads/files/admissions/2026/` | 10 allotment lists | 255 groups from 2,342 candidate rows (1 unread row) |
+| `collegedoor-ipmat` | `ipmat` | IIM Rohtak `IPMAT <year> Summary.pdf` (2024-2026); IIM Indore RTI summary 2026 | 4 files | 40 |
+
+MP DTE:
+
+- Each PDF gives one row for each institute, branch, fee waiver flag and allotted category: opening rank, closing rank and the number allotted.
+- The files have three tables. Later rounds add an "eligible category" column. The qualifying-exam round adds the opening and closing merit (per cent). The parser finds the columns from the row values.
+- Long names, branches and categories ("UR/X/OP (After Conversion)") wrap above and below the row line. A wrapped line goes to the row whose cell it centres on.
+- The SL files (internal branch change) have another table and are not read.
+- The site shows the JEE Main rounds (RF, FU, SR). It does not show tuition fee waiver seats, special categories or the qualifying-exam round.
+
+NIC counselling service:
+
+- `getAgencyBoardInfo` (same address) lists 220 board ids. A board id is the agency (3 digits), the board (2 digits), the year (2 digits) and `21`.
+- `getConfiguredORCRInfo` needs the header `Content-Type: application/json`. The answer is `{"d": "<JSON text>"}` with the board name, the column names and one row for each round, institute, program, quota, category and gender.
+- `nic_boards.json` holds the 2024-2026 boards. It does not hold the school scheme (143), ITI (158), JoSAA (106, project `collegedoor-josaa`) and WBJEE engineering (13411, project `collegedoor-state-orcr`).
+- Ranks of one million and more can come as `1.07888e+006`. Their last digits are lost: those rows get `rank_rounded` and the site does not use them.
+- Two boards (147012521, 147042521) answered `{"d": ""}` (no data) on 2026-12-14.
+- CCMT and CCMN close on a score, not a rank. The site shows them with "higher is better".
+
+CLAT 2026:
+
+- Each allotment list PDF names candidates by admit card number (lab rule 3). The scraper does not upload the PDF and does not read the candidate rows.
+- It reads only the "Cut-Off Rank Table" at the end of each file: seats, AIR cut-off and category rank cut-off for each vertical and horizontal reservation.
+- "**" (a horizontal reservation met inside the vertical ones) is kept as an empty value.
+- The 2024 and 2025 lists did not answer on 2026-12-14.
+
+IMU CET 2026:
+
+- The allotment lists give one row for each candidate, with the name (lab rule 3). The scraper does not upload the PDF.
+- In memory, it counts the candidates and keeps the lowest and highest CET rank for each programme and campus, allotted category and special-state seat. No name or application number leaves the parser.
+- The column order is different in each list. The parser finds the programme code and the allotted category from the cell values.
+- Not read: the MBA list of 29.07.2026 (applicants through a form, no CET rank) and the upgrade lists.
+- The site shows the highest rank allotted in any list. This is not an official closing rank.
+
+IPMAT:
+
+- IIM Rohtak: minimum cut-off marks for each category and the number of candidates who met them (shortlist for the interview).
+- IIM Indore: sectional cut-off marks, and the lowest and highest aptitude test score (ATS) for each category. Only the 2026 RTI summary was found.
+- The site shows the IIM Rohtak cut-off marks and the lowest IIM Indore ATS.
+
+Certificates: `www.imu.edu.in` does not send its intermediate certificate. `certs/entrust-dv-tls-issuing-rsa-ca-2.pem` (public, valid to 2027-12-10) goes into the session's trust list. Verification stays on.
+

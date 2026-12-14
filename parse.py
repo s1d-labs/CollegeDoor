@@ -1001,3 +1001,221 @@ def gj_med(bbox):
         else:
             out.append({"label": m.group(1), "quota": m.group(2), "institute": " ".join(name), "course": course, "ranks": ranks})
     return title, out, bad
+
+
+def mp_dte(bbox):
+    """MP DTE opening and closing rank PDF (dte.mponline.gov.in .../OPCL/<course>/<course>_<round>_<year>.pdf) from `pdftotext -bbox`.
+    One row per institute, branch, tuition fee waiver flag and allotted category ("UR/X/OP", "EWS", "FW/OP"): S.No, institute name,
+    institute type, FW Y/N, branch, opening rank, closing rank, allotted category, total allotted. Long names wrap above and below the
+    row line; a wrapped line goes to the row whose cell it centres on (as in gj_engg). -> (title, [records], bad)"""
+    lines = _bbox_lines(bbox)
+    title = " ".join(" ".join(w[4] for w in l) for l in lines[:6] if l[0][0] == 0 and re.search(r"ROUND|RANK|BACHELOR|MASTER", " ".join(w[4] for w in l)))
+    if not any(w[4] == "FW" for l in lines for w in l):
+        return title, [], 0
+    ynx = collections.Counter(round(w[2]) for l in lines if re.fullmatch(r"\d+", l[0][4]) and l[0][2] < 65
+                              for w in l[2:3] + l[3:] if w[4] in ("Y", "N") and w[2] > 200)
+    if not ynx:
+        return title, [], 0
+    fwx = max(ynx, key=lambda x: sum(n for v, n in ynx.items() if abs(v - x) < 8))   # the FW column: where most Y / N stand
+    fw = (0, 0, fwx)
+    rows, bad, starts = [], 0, collections.Counter()
+    for l in lines:
+        j = next((i for i, w in enumerate(l) if w[4] in ("Y", "N") and abs(w[2] - fwx) < 10), None)
+        if j and re.fullmatch(r"\d+", l[0][4]) and l[0][2] < 65:
+            starts[round(l[j - 1][2])] += 1
+            rows.append((l, j))
+    tx = starts.most_common(1)[0][0] - 3 if starts else 0
+    out, frags = [], []
+    num = lambda v: re.fullmatch(r"\d+(\.\d+)?", v)
+    for l, j in rows:
+        rest = l[j + 1:]
+        k = next((i for i, w in enumerate(rest) if re.fullmatch(r"\d+", w[4])), None)
+        t = [w[4] for w in rest[k:]] if k is not None else []
+        # after the branch: opening, closing, [opening and closing merit %], [eligible category], allotted category, [MP domicile], total
+        if len(t) < 3 or not (t[0].isdigit() and t[1].isdigit()) or not t[-1].isdigit():
+            bad += 1; continue
+        mid = t[2:-1]
+        merit = [v for v in mid if num(v)]
+        dom = [v for v in mid if v in ("Y", "N", "AI", "MP")]   # MP domicile: Y / N, or AI (all India)
+        cats = [v for v in mid if not num(v) and v not in ("Y", "N", "AI", "MP")]
+        if len(merit) not in (0, 2) or len(cats) > 2 or len(dom) > 1 or mid[:len(merit)] != merit:   # 2026: some category cells are empty
+            bad += 1; continue
+        out.append({"page": l[0][0], "y": l[0][1], "sno": int(l[0][4]), "name": [(l[0][1], w[2], w[4]) for w in l[1:j] if w[2] < tx],
+                    "inst_type": " ".join(w[4] for w in l[1:j] if w[2] >= tx), "fw": l[j][4], "br": [(l[0][1], w[2], w[4]) for w in rest[:k] if w[2] < 400],
+                    **({"remark": " ".join(w[4] for w in rest[:k] if w[2] >= 400)} if any(w[2] >= 400 for w in rest[:k]) else {}),
+                    "opening_rank": int(t[0]), "closing_rank": int(t[1]), "category": cats[-1] if cats else None, "cat": [], "allotted": int(t[-1]),
+                    "cx": next((w[2] for w in rest[k:] if w[4] == cats[-1]), None) if cats else None,
+                    **({"opening_merit": float(merit[0]), "closing_merit": float(merit[1])} if merit else {}),
+                    **({"eligible_category": cats[0]} if len(cats) == 2 else {}), **({"mp_domicile": dom[0]} if dom else {})})
+    row_ids = {id(l) for l, _ in rows}
+    notes = {}   # page -> y of the first footnote ("* In UR category ..."): nothing below it is a cell
+    for l in lines:
+        if l[0][4].startswith("*"):
+            notes.setdefault(l[0][0], l[0][1])
+    lines = [l for l in lines if l[0][1] < notes.get(l[0][0], 1e9) and l[0][4] != "Page"]   # and the "Page 1 of 56" footers
+    first = {}   # page -> y of its first row; the header words are those above the first row of the first page
+    for l, _ in rows:
+        first.setdefault(l[0][0], l[0][1])
+    p0 = min(first) if first else 0
+    hw = {w[4] for l in lines if l[0][0] == p0 and l[0][1] < first.get(p0, 0) - 12 for w in l}
+    hb = {}   # page -> bottom of its header
+    for l in lines:
+        if l[0][1] < first.get(l[0][0], 0) and all(w[4] in hw for w in l):
+            hb[l[0][0]] = max(hb.get(l[0][0], 0), l[0][1])
+    for l in lines:   # wrapped lines of the name and branch cells, below the page header
+        if id(l) not in row_ids and l[0][1] > hb.get(l[0][0], 0) + 1 and not re.search(r"\b\d{5,}\b", " ".join(w[4] for w in l)):
+            frags.append((l[0][0], l[0][1], l))
+    cx = collections.Counter(round(r["cx"]) for r in out if r["cx"]).most_common(1)
+    cx = cx[0][0] if cx else 1e9   # the category column: a long category wraps too ("UR/X/OP (After" / "Conversion)")
+    for col, inside in (("name", lambda w: 40 < w[2] < tx), ("br", lambda w: fw[2] + 8 < w[2] < 400), ("cat", lambda w: cx - 12 < w[2] < cx + 60)):
+        reach = {}
+        for pg, y, ws in frags:
+            ws = [w for w in ws if inside(w)]
+            if not ws:
+                continue
+            a = [r for r in out if r["page"] == pg and r["y"] <= y + 1]
+            b = [r for r in out if r["page"] == pg and r["y"] > y + 1]
+            a, b = (a[-1] if a else None), (b[0] if b else None)
+            r = a if a and (not b or y - a["y"] <= reach.get(id(a), 0) + 2) else b
+            if r is None:
+                continue
+            reach[id(r)] = max(reach.get(id(r), 0), r["y"] - y)
+            r[col].extend((y, w[2], w[4]) for w in ws)
+    for r in out:
+        r["institute"] = " ".join(t for *_, t in sorted(r.pop("name")))
+        r["branch"] = " ".join(t for *_, t in sorted(r.pop("br")))
+        cat = " ".join(t for *_, t in sorted(r.pop("cat")))
+        if r["category"] is None and cat:
+            r["category"] = cat
+        del r["cx"]
+        del r["page"], r["y"]
+        if not r["institute"]:
+            bad += 1
+    return title, [r for r in out if r["institute"]], bad
+
+
+def nic_json(text):
+    """admissions.nic.in getConfiguredORCRInfo answer: {"d": "<json>"} with CounsellingDetail (board name), ColumnDetails (field names)
+    and CounsellingData (one dict per round, institute, program, quota, category ...). Ranks come as text: "53567.00" or "349586";
+    ranks of a million and more can come as "1.07888e+006", which has lost its last digits: those get "rank_rounded".
+    -> (board name, [row dicts with the source fields, opening_rank, closing_rank])"""
+    raw = json.loads(text)["d"]
+    if not raw:   # {"d": ""}: the board has not published opening / closing ranks
+        return "", []
+    d = json.loads(raw)
+    name = (d.get("CounsellingDetail") or [{}])[0].get("boardName", "")
+    out = []
+    for r in d.get("CounsellingData") or []:
+        row = {k: " ".join(str(v).split()) for k, v in r.items() if k not in ("OpeningRank", "ClosingRank")}
+        for src, dst in (("OpeningRank", "opening_rank"), ("ClosingRank", "closing_rank")):
+            v = str(r.get(src, "")).strip()
+            try:
+                f = float(v)
+            except ValueError:
+                row[dst] = None; continue
+            row[dst] = int(f) if f == int(f) else f
+            if "e" in v.lower():
+                row["rank_rounded"] = True
+        out.append(row)
+    return name, out
+
+
+def clat(text):
+    """CLAT allotment list of one NLU (`pdftotext -layout`). Only the "Cut-Off Rank Table" at its end is read: per reservation the
+    seats, the AIR cut-off and the category rank cut-off. The per-candidate rows above it (admit card numbers) are not read.
+    "**" (a horizontal reservation met inside the vertical ones) becomes None. -> (title, institute, rows not read, [row dicts])"""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    title = next((l for l in lines if re.search(r"\bList\b.*CLAT", l)), "")
+    inst = lines[lines.index(title) + 1] if title else ""
+    out, bad, part, on = [], 0, "", False
+    num = lambda v: None if not v or v.strip("*#-") == "" else int(v.strip("#"))
+    for l in lines:
+        if l.startswith("Cut-Off Rank Table"):
+            on = True; continue
+        if not on or l.startswith("Reservation"):
+            continue
+        if l.startswith(("Note", "General :", "Allotment has been")):
+            on = False; continue
+        if re.fullmatch(r"(Vertical|Horizontals?) Reservations?", l):
+            part = "vertical" if l.startswith("V") else "horizontal"; continue
+        # "-": no seat of the group was allotted; "#": a vertical seat allotted because of a horizontal condition
+        m = re.fullmatch(r"(.+?)\s{2,}(\d+)(?:\s+(\d+#?|\*\*))?\s+(\d+#?|\*\*|-)", l)
+        if m:
+            out.append({"part": part, "reservation": m.group(1), "seats": int(m.group(2)), "air_cutoff": num(m.group(3)),
+                        "category_rank_cutoff": num(m.group(4)), **({"by_horizontal": True} if "#" in l else {})})
+        elif set(l) <= set("# "):   # a "#" on a line of its own: its row is not certain, so it is not used
+            continue
+        elif out and not re.search(r"\d{3}", l):   # the rest of a long reservation name
+            out[-1]["reservation"] += ("" if out[-1]["reservation"].endswith("-") else " ") + l
+        else:
+            bad += 1
+    for r in out:
+        c = re.search(r"\(([^()]+)\)$", r["reservation"])
+        r["code"] = c.group(1) if c else r["reservation"]
+    return title, inst, bad, out
+
+
+IMU_PROG = re.compile(r"(?!OBC-|SC-|ST-|EWS-)[A-Z]{2,}[A-Z0-9]*-[A-Z]{2,}|BBA ?\(.+?\) at [A-Za-z ]+")
+IMU_CAT = re.compile(r"(UR|OBC|SC|ST|EWS)(-PWD|-PwD)?")
+
+
+def imu(text):
+    """IMU CET allotment list (`pdftotext -layout`): one line per candidate with CET rank, application number, name, category,
+    allotted programme & campus, allotted category and choices; the column order differs between lists. Names and application
+    numbers stay in this function: only counts and rank ranges leave it.
+    -> (title, rows not read, [{programme, allotted_category, count, min_rank, max_rank}])"""
+    lines = text.splitlines()
+    title = next((l.strip() for l in lines if re.search(r"list", l, re.I)), "")
+    rows, bad = [], 0
+    for l in lines:
+        m = re.match(r"\s*(?:\d+\s+)?(\d+)\s+IMU[0-9A-Z]{6,}\s+(.*)", l)
+        if not m:
+            continue
+        cells = re.split(r"\s{2,}", m.group(2).strip())
+        # the programme cell; in UG list 2 a special state seat shares it: "Jammu Kashmir BTME-KOL", "North Eastern StateBTME-KOL"
+        hit = next(((i, h) for i, c in enumerate(cells) if (h := re.fullmatch(rf"(.*?[a-z ])?({IMU_PROG.pattern})", c))), None)
+        if hit is None:
+            bad += 1; continue
+        p, h = hit
+        cells[p] = h.group(2)
+        state = (h.group(1) or "").strip()
+        rows.append((int(m.group(1)), cells, p, "" if re.fullmatch(r"General(-EWS)?|OBC-NCL|SC|ST|EWS", state) else state))   # or the candidate's category
+    # the allotted category stands after the programme (MBA, BBA lists) or before it (UG lists): most rows tell which
+    after = sum(any(IMU_CAT.fullmatch(c) for c in cells[p + 1:p + 4]) for _, cells, p, _ in rows) > len(rows) / 2
+    groups = {}
+    for rank, cells, p, state in rows:
+        near = cells[p + 1:p + 4] if after else cells[max(p - 2, 0):p][::-1]   # UG list 2 has a "special state" cell between
+        cat = next((c for c in near if IMU_CAT.fullmatch(c)), None)
+        if not after and cat is None and p:   # the candidate's and the allotted category can share a cell: "OBC-NCL OBC", "General-EWSEWS"
+            t = re.search(r"(?:\s|-EWS)((UR|OBC|SC|ST|EWS)(-PWD|-PwD)?)$", cells[p - 1])
+            cat = t and t.group(1)
+        groups.setdefault((re.sub(r"\s+", " ", cells[p]), cat, state), []).append(rank)
+    return title, bad, [{"programme": p, "allotted_category": c, **({"special_state": st} if st else {}), "count": len(a),
+                         "min_rank": min(a), "max_rank": max(a)} for (p, c, st), a in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] or "", kv[0][2]))]
+
+def ipmat(text):
+    """IPMAT cut-off summaries (`pdftotext -layout`): IIM Rohtak "SUMMARY OF IPM Aptitude Test" (minimum cut-off marks per category,
+    with the female / male / total count meeting them) and IIM Indore "Summarised information under RTI" (sectional cut-off marks
+    and the minimum and maximum aptitude test score per category). -> [row dicts, each with "table"]"""
+    out, table = [], None
+    cols = {"rohtak-cutoff": ("cutoff_marks", "female", "male", "total"),
+            "indore-sectional": ("quant_sa_cutoff", "quant_mcq_cutoff", "verbal_cutoff", "female", "male", "total"),
+            "indore-ats": ("count", "min_ats", "max_ats")}
+    for l in text.splitlines():
+        if re.search(r"Minimum Cut-off Marks and No\. of Applicants", l):
+            table = "rohtak-cutoff"
+        elif re.search(r"Minimum Cut-off marks in each section", l):
+            table = "indore-sectional"
+        elif re.search(r"Aptitude Test Score \(ATS\)\s*$", l):
+            table = "indore-ats"
+        elif table:
+            m = re.fullmatch(r"\s*([A-Z][A-Za-z-]*(?: [A-Z][a-z]+)?)((?:\s+\d+(?:\.\d+)?)+)\s*", l)
+            if not m:
+                continue
+            name, vals = m.group(1), m.group(2).split()
+            if name in ("Total", "Grand Total") or len(vals) != len(cols[table]):
+                if name in ("Total", "Grand Total"):
+                    table = None
+                continue
+            out.append({"table": table, "category": name, **{k: float(v) if "." in v else int(v) for k, v in zip(cols[table], vals)}})
+    return out
