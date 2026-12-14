@@ -2,7 +2,7 @@
 import json, re, sys, pathlib
 site, out, base = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
 h = (site / "predict.html").read_text()
-inline = {f"data/{n}.json": json.loads((site / "data" / f"{n}.json").read_text()) for n in ("predict", "percentile", "meta", "states", "boards")}
+inline = {f"data/{n}.json": json.loads((site / "data" / f"{n}.json").read_text()) for n in ("predict", "neet", "percentile", "meta", "states", "boards")}
 shim = ("<script>const INLINE=" + json.dumps(inline, separators=(",", ":")).replace("</", "<\\/") +
         ";const _f=window.fetch.bind(window);window.fetch=(u,o)=>{const k=String(u).split('?')[0];"
         "if(INLINE[k])return Promise.resolve(new Response(JSON.stringify(INLINE[k]),{headers:{'Content-Type':'application/json'}}));"

@@ -601,22 +601,52 @@ async function predict() {
   const [P, states] = await Promise.all([getJSON("data/predict.json"), getJSON("data/states.json")]).finally(stop);
   $("#pstate").insertAdjacentHTML("beforeend", Object.keys(states).sort().map(s => `<option>${esc(s)}</option>`).join(""));
   $("#pnote").innerHTML = `JoSAA ${P.year}: closing rank of the last round for each seat, with round 1 of ${P.year} and the last round of ${P.year - 1} for comparison. Source: <a href="https://josaa.nic.in/" rel="noopener">JoSAA</a> opening and closing ranks. Closing ranks move every year: this shows last year, it does not promise a seat.`;
-  const cat = $("#pcat"), catl = $("#pcatl");
-  cat.onchange = () => { catl.hidden = cat.value === "OPEN"; };
+  const cat = $("#pcat"), catl = $("#pcatl"), exam = $("#pexam");
+  let N = null;   // NEET seats, loaded when NEET is chosen
+  cat.onchange = exam.onchange = () => {
+    const neet = exam.value === "neet";   // MCC allots every seat by the all-India rank: no category rank, gender or home state
+    catl.hidden = neet || cat.value === "OPEN";
+    for (const id of ["#pgen", "#pstate"]) $(id).closest("label").hidden = neet;
+    $("#pcrlt").textContent = neet ? "NEET all-India rank" : "Common rank (CRL)";
+  };
   const qs = new URLSearchParams(location.search);
   for (const [k, id] of [["exam", "#pexam"], ["crl", "#pcrl"], ["cat", "#pcat"], ["cr", "#pcr"], ["g", "#pgen"], ["state", "#pstate"], ["prog", "#pprog"]]) if (qs.get(k)) $(id).value = qs.get(k);
   $("#ppwd").checked = qs.get("pwd") === "1"; cat.onchange();
+  const neetShow = async () => {
+    const air = +$("#pcrl").value, c = { OPEN: "Open", "OBC-NCL": "OBC" }[cat.value] || cat.value, pwd = $("#ppwd").checked, want = $("#pprog").value.trim().toLowerCase();
+    if (!air) { $("#pout").innerHTML = `<p class="empty">Give your NEET all-India rank to see seats.</p>`; return; }
+    history.replaceState(null, "", "?" + new URLSearchParams({ exam: "neet", crl: air, cat: cat.value, ...(pwd ? { pwd: 1 } : {}), ...(want ? { prog: want } : {}) }));
+    if (!N) { const stop = loading($("#pout"), "Loading MCC closing ranks"); N = await getJSON("data/neet.json").finally(stop); }
+    const seats = new Set(["Open", ...(pwd ? ["Open PwD"] : []), ...(c !== "Open" ? [c, ...(pwd ? [`${c} PwD`] : [])] : [])]);
+    const out = [];
+    for (const [ii, qi, course, seat, close, r1, prev] of N.rows) {
+      if (!seats.has(seat) || air > close * 1.1) continue;
+      const [iname, code] = N.inst[ii];
+      if (want && !course.toLowerCase().includes(want) && !iname.toLowerCase().includes(want)) continue;
+      out.push({ iname, code, course, quota: N.quotas[qi], seat, close, r1, prev, chance: air <= close * 0.9 ? "Likely" : air <= close ? "Possible" : "Stretch" });
+    }
+    out.sort((a, b) => a.close - b.close);
+    const n = { Likely: 0, Possible: 0, Stretch: 0 }; out.forEach(o => n[o.chance]++);
+    $("#pout").innerHTML = out.length ? `<p class="small">${fmt(out.length)} seats: ${n.Likely} likely, ${n.Possible} possible, ${n.Stretch} stretch. The most sought seats come first.</p>
+      ${table(["Chance", "Institute", "Course", "Seat", `#After round 3, ${N.year}`, `#Round 1`, `#After round 3, ${N.year - 1}`], out.slice(0, 400).map(o => `<tr><td><span class="chance ${o.chance.toLowerCase()}">${o.chance}</span></td>
+        <td>${o.code ? `<a href="${link(o.code)}">${esc(o.iname.split(",").slice(0, 2).join(","))}</a>` : esc(o.iname.split(",").slice(0, 2).join(","))}</td><td>${esc(o.course)}</td>
+        <td>${esc(o.quota)} · ${esc(o.seat)}</td><td class="num">${fmt(o.close)}</td><td class="num">${o.r1 ? fmt(o.r1) : ""}</td><td class="num">${o.prev ? fmt(o.prev) : ""}</td></tr>`).join(""))}
+      ${out.length > 400 ? `<p class="small">The first 400 of ${fmt(out.length)} are shown. Type a course or college name to narrow the list.</p>` : ""}`
+      : `<p class="empty">No MCC all-India seat closed at or past this rank after round 3 of ${N.year}. State counselling fills the 85% state quota seats.</p>`;
+    $("#pnote").innerHTML = `MCC NEET-UG ${N.year}: closing all-India rank of each seat after round 3, the last main round, with round 1 and the year before. Source: <a href="https://mcc.nic.in/" rel="noopener">Medical Counselling Committee</a> allotment results. Only quotas open to every candidate are shown; stray rounds are left out. Closing ranks move every year.`;
+  };
   const show = () => {
-    const exam = $("#pexam").value, crl = +$("#pcrl").value, c = cat.value, cr = +$("#pcr").value || 0, pwd = $("#ppwd").checked,
+    if (exam.value === "neet") return neetShow();
+    const exam_ = $("#pexam").value, crl = +$("#pcrl").value, c = cat.value, cr = +$("#pcr").value || 0, pwd = $("#ppwd").checked,
       g = $("#pgen").value, st = $("#pstate").value, want = $("#pprog").value.trim().toLowerCase();
     if (!crl) { $("#pout").innerHTML = `<p class="empty">Give your common rank (CRL) to see seats.</p>`; return; }
-    history.replaceState(null, "", "?" + new URLSearchParams({ exam, crl, cat: c, ...(cr ? { cr } : {}), ...(pwd ? { pwd: 1 } : {}), g, ...(st ? { state: st } : {}), ...(want ? { prog: want } : {}) }));
+    history.replaceState(null, "", "?" + new URLSearchParams({ exam: exam_, crl, cat: c, ...(cr ? { cr } : {}), ...(pwd ? { pwd: 1 } : {}), g, ...(st ? { state: st } : {}), ...(want ? { prog: want } : {}) }));
     const seats = new Map([["OPEN", crl], ...(pwd ? [["OPEN (PwD)", crl]] : [])]);   // shortcut: PwD seats take the PwD rank, which we approximate with the CRL
     if (c !== "OPEN" && cr) { seats.set(c, cr); if (pwd) seats.set(`${c} (PwD)`, cr); }
     const out = [];
     for (const [ii, pi, quota, seat, gg, close, round, r1, prev] of P.rows) {
       const [iname, code, ist, iexam] = P.inst[ii];
-      if (iexam !== exam || !seats.has(seat) || (gg === "F" && g !== "F")) continue;
+      if (iexam !== exam_ || !seats.has(seat) || (gg === "F" && g !== "F")) continue;
       if (quota === "HS" ? !(st && st === ist) : quota === "OS" ? !(st && ist && st !== ist) : QSTATE[quota] ? st !== QSTATE[quota] : quota !== "AI") continue;
       const r = seats.get(seat);
       if (r > close * 1.1) continue;
@@ -632,7 +662,7 @@ async function predict() {
         <td>${o.code ? `<a href="${link(o.code)}">${esc(o.iname)}</a>` : esc(o.iname)}</td><td>${esc(o.prog)}</td>
         <td>${esc(QN[o.quota] || o.quota)} · ${esc(o.seat)}${o.gg === "F" ? " · female-only" : ""}</td><td class="num">${fmt(o.close)}<small> r${o.round}</small></td><td class="num">${fmt(o.r1)}</td><td class="num">${fmt(o.prev)}</td></tr>`).join(""))}
       ${out.length > 400 ? `<p class="small">The first 400 of ${fmt(out.length)} are shown. Type a course name to narrow the list.</p>` : ""}`
-      : `<p class="empty">No ${exam === "adv" ? "IIT" : "JoSAA"} seat closed at or past this rank in ${P.year}${want ? " for that course" : ""}. ${exam === "main" ? "State counselling and private universities take ranks beyond JoSAA." : ""}</p>`;
+      : `<p class="empty">No ${exam_ === "adv" ? "IIT" : "JoSAA"} seat closed at or past this rank in ${P.year}${want ? " for that course" : ""}. ${exam_ === "main" ? "State counselling and private universities take ranks beyond JoSAA." : ""}</p>`;
   };
   $("#pform").onsubmit = e => { e.preventDefault(); show(); };
   if (qs.get("crl")) show();
