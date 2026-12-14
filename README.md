@@ -90,6 +90,13 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 2. Build: `python3 -I site/build.py EXPORT_DIR OUT_DIR`.
 3. Look at it: `cd OUT_DIR && python3 -m http.server 8765`.
 
+Publish:
+
+1. GitHub Pages (the whole site): copy OUT_DIR to the clone of `insightLegion/collegedoor-site`, add `.nojekyll`, commit and push `main`.
+   Address: https://insightlegion.github.io/collegedoor-site/
+2. pub.s1d.me (the predictor only, one file): `python3 -I site/onefile.py OUT_DIR predictor.html https://insightlegion.github.io/collegedoor-site/`,
+   then `pub publish predictor.html`. The file has its data inline and works in the closed frame of pub.s1d.me. Its links open the GitHub Pages site.
+
 What the build does:
 
 - It keeps every AISHE college and university (73,136 on 2026-12-13) in the search list.
