@@ -40,7 +40,7 @@ function chrome() {
       Links between a record and a college are made by name where the source gives no AISHE code: each such link is an indicator. Student posts are opinions; usernames are not kept.
       Nothing here is an official rating. Check anything important with the college before you pay.</div>
     <div class="wrap credit"><a href="https://labs.s1d.me/" rel="noopener"><img src="img/s1d-labs.png" alt="s1d labs" width="85" height="24"></a>
-      <span>A project by <a href="https://labs.s1d.me/" rel="noopener">s1d labs</a> and <a href="https://trideep.vercel.app/" rel="noopener">Trideep Sasmal</a></span></div>`;
+      <span>A project by <a href="https://labs.s1d.me/" rel="noopener">s1d labs (labs.s1d.me)</a> and <span class="me"><a href="https://trideep.vercel.app/" rel="noopener">Trideep Sasmal</a><span class="me-card"><img src="img/trideep.webp" alt="Trideep Sasmal at a lectern" width="150" height="123" loading="lazy"><a href="https://trideep.vercel.app/" rel="noopener" tabindex="-1">trideep.vercel.app ↗</a></span></span></span></div>`;
   const form = $("#find");
   if (form) wireSearch(form);
 }

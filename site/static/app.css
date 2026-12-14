@@ -182,7 +182,15 @@ footer.site li { margin: 0 0 8px; }
 footer.site a { color: #E9DCDD; text-decoration: none; }
 footer.site a:hover { color: #fff; text-decoration: underline; }
 footer.site .fine { border-top: 1px solid rgba(255,255,255,.12); padding-block: 20px 30px; font-size: 12.5px; color: #BFAFB1; }
-footer.site .credit { display: flex; align-items: center; gap: 12px; padding-block: 0 26px; font-size: 12.5px; color: #BFAFB1; }
+footer.site .credit { display: flex; align-items: center; gap: 12px; padding-block: 0 26px; font-size: 15px; color: #BFAFB1; }
+/* hover the name: a small card with the photo and the portfolio link (padding bridges the gap so the card stays open) */
+footer.site .me { position: relative; }
+footer.site .me-card { position: absolute; left: 50%; bottom: 100%; padding-bottom: 8px; width: 170px; translate: -50% 4px; opacity: 0; visibility: hidden; transition: opacity .15s, translate .15s, visibility .15s; z-index: 5; }
+footer.site .me-card::before { content: ""; position: absolute; inset: 0 0 8px; background: #FBF9F6; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+footer.site .credit .me-card img { position: relative; display: block; width: 150px; height: auto; margin: 10px auto 0; }
+footer.site .me-card a { position: relative; display: block; padding: 2px 0 8px; text-align: center; font: 600 19px Caveat, cursive; color: #2F5FD0; }
+footer.site .me:hover .me-card, footer.site .me:focus-within .me-card { opacity: 1; visibility: visible; translate: -50% 0; }
+@media (prefers-reduced-motion: reduce) { footer.site .me-card { transition: none; } }
 footer.site .credit img { display: block; height: 24px; width: auto; }
 footer.site .logo b { color: #fff; } footer.site .logo b i { color: #F28D9C; } footer.site .logo small { color: #F28D9C; }
 @media (max-width: 800px) { footer.site .cols { grid-template-columns: 1fr 1fr; } }
