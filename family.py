@@ -163,6 +163,7 @@ PROJECTS += [
     {
         "name": f"{FAMILY}-mcc", "title": "MCC NEET-UG all-India counselling: opening and closing ranks per seat group (rounds 1 and 3)",
         "target": "cdnbbsr.s3waas.gov.in", "proxy": "IN", "probe": None,   # a PDF CDN: no page to check
+        "reset_failed": True,   # the first claims (2026-12-14) came from a job with older code that did not know kind "mcc"
         "unit_label": "year", "record_label": "seat group",
         "items": [{"key": str(y), "payload": {"kind": "mcc", "year": y, "expected": 6000,
                                               "rounds": [{"round": i + 1, "url": MCC + u} for i, u in enumerate(us)]}} for y, us in MCC_ROUNDS.items()],
