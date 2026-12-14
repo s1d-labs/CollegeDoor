@@ -523,6 +523,89 @@ def build(exp, out):
         wrows.append([w_inst[inst][0], w_prog.setdefault(prog, len(w_prog)), quota, cat, v[(wy, last)], last, v.get((wy, 1)), v.get((wy - 1, prev)) if prev else None])
     wbjee = {"year": wy, "inst": [x[1:] for x in sorted(w_inst.values())], "prog": list(w_prog), "rows": wrows}
     print(f"wbjee predictor: {len(wrows)} seats of {len(w_inst)} institutes, {wy}; {sum(1 for x in w_inst.values() if x[2])} linked; {dict(w_stats)}")
+    # State counselling predictors from the cut-off PDFs (KCET, KEAM, ACPC Gujarat, Gujarat UG medical, Bihar UGEAC / UGMAC).
+    # One table per exam: [institute, course, seat, female only, closed on the category rank, close, round 1, the year before].
+    # Only seats open to every candidate of the state with a category are kept: special reservations (Kannada medium, rural,
+    # Hyderabad-Karnataka, TFWS, ex-servicemen, PH, management, NRI, dependent and E- quotas) are left out.
+    KEAM_C = {"SM": "State merit", "EW": "EWS", "EZ": "Ezhava", "MU": "Muslim", "BH": "Other backward Hindu", "LA": "Latin Catholic and Anglo-Indian",
+              "DV": "Dheevara", "VK": "Viswakarma", "BX": "Other backward Christian", "KN": "Kudumbi", "KU": "Kusavan", "SC": "SC", "ST": "ST"}
+    BR_C = {"UR": "Unreserved", "EWS": "EWS", "BC": "BC", "EBC": "EBC", "SC": "SC", "ST": "ST"}
+    ST_EX = {
+        "kcet": {"name": "KCET: Karnataka engineering", "state": "Karnataka", "rank": "KCET engineering rank", "open": "GM",
+                 "cats": {"GM": "General merit", "1": "Category 1", "2A": "2A", "2B": "2B", "3A": "3A", "3B": "3B", "SC": "SC", "ST": "ST"},
+                 "src": '<a href="https://cetonline.karnataka.gov.in/kea/" rel="noopener">Karnataka Examinations Authority</a> allotment cut-off ranks (general seats; Kannada medium, rural and Hyderabad-Karnataka seats are not shown)'},
+        "keam": {"name": "KEAM: Kerala engineering", "state": "Kerala", "rank": "KEAM engineering rank", "open": "SM", "cats": KEAM_C,
+                 "src": '<a href="https://cee.kerala.gov.in/" rel="noopener">Commissioner for Entrance Examinations, Kerala</a> last rank lists'},
+        "keam-med": {"name": "KEAM: Kerala MBBS and BDS", "state": "Kerala", "rank": "Kerala medical rank (from NEET)", "open": "SM", "cats": KEAM_C,
+                     "src": '<a href="https://cee.kerala.gov.in/" rel="noopener">Commissioner for Entrance Examinations, Kerala</a> last rank lists'},
+        "acpc": {"name": "ACPC: Gujarat engineering", "state": "Gujarat", "rank": "ACPC merit rank (GUJCET)", "open": "GEN",
+                 "cats": {"GEN": "General", "EWS": "EWS", "SEBC": "SEBC", "SC": "SC", "ST": "ST"},
+                 "src": '<a href="https://acpc.gujarat.gov.in/" rel="noopener">ACPC Gujarat</a> last admitted ranks (GUJCET merit seats; JEE Main based seats, TFWS, ex-servicemen and PH seats are not shown)'},
+        "gjmed": {"name": "Gujarat MBBS and BDS (state quota)", "state": "Gujarat", "rank": "NEET all-India rank", "open": "OPEN",
+                  "cats": {"OPEN": "Open", "EWS": "EWS", "SEBC": "SEBC", "SC": "SC", "ST": "ST"},
+                  "src": '<a href="https://medadmgujarat.ncode.in/" rel="noopener">Admission Committee for Professional UG Medical Courses, Gujarat</a> last ranks (government quota seats)'},
+        "ugeac": {"name": "UGEAC: Bihar engineering", "state": "Bihar", "rank": "UGEAC rank (unreserved list)", "open": "UR", "cats": BR_C,
+                  "src": '<a href="https://bceceboard.bihar.gov.in/" rel="noopener">BCECE Board</a> opening and closing ranks. Category seats close on the category rank'},
+        "ugmac": {"name": "UGMAC: Bihar MBBS and BDS", "state": "Bihar", "rank": "NEET all-India rank", "open": "UR", "cats": BR_C,
+                  "src": '<a href="https://bceceboard.bihar.gov.in/" rel="noopener">BCECE Board</a> opening and closing ranks (stray rounds are not shown)'},
+    }
+
+    def st_seats(d):   # one record -> (exam, institute, course, seat, female only, by category rank, close)
+        b, r = d.get("board"), d.get("ranks") or {}
+        if b == "kcet" and d.get("list") == "R":
+            for c, v in r.items():
+                seat = "GM" if c == "GM" else c[:-1] if c.endswith("G") and c[:-1] in ST_EX["kcet"]["cats"] else None
+                if seat:
+                    yield "kcet", (d["college_code"], d["college"]), d["course"], seat, 0, 0, v
+        elif b == "keam":
+            ex = "keam-med" if d.get("stream") == "med" else "keam"
+            for c, v in r.items():
+                if c in KEAM_C:
+                    yield ex, (d["college_code"], d["college"]), d["course"], c, 0, 0, v
+        elif b == "acpc" and d.get("exam") == "GUJCET" and d.get("category") in ST_EX["acpc"]["cats"]:
+            yield "acpc", (d["institute"],) * 2, d["course"], d["category"], 0, 0, d["rank"]
+        elif b == "gjmed" and d.get("quota") == "GQ":
+            for c, v in r.items():
+                yield "gjmed", (d["label"], d["institute"]), {"MEDICAL": "MBBS", "DENTAL": "BDS"}.get(d.get("course"), d.get("course")), c, 0, 0, v
+        elif b in ("ugeac", "ugmac") and d.get("category") in BR_C and "stray" not in (d.get("stage") or "").lower():
+            fem, ur = int(d.get("seat_type") == "Female"), d["category"] == "UR"
+            v = r.get("neet_close") if b == "ugmac" else r.get("ur_close") if ur else r.get("cat_close")
+            if v:
+                yield b, (d["institute"],) * 2, d["course"], d["category"], fem, int(b == "ugeac" and not ur), v
+
+    st_v = collections.defaultdict(dict)   # (exam, institute key, course, seat, female, catrank) -> {(year, round): close}
+    st_name = {}   # (exam, institute key) -> the name in the latest list (KCET, KEAM and Gujarat medical key on the college code)
+    for k, d in sorted(rows(exp / "state-cutoffs.tsv"), key=lambda kd: (kd[1]["year"], kd[1]["round"])):
+        for ex, (ik, inst), course, seat, fem, cr, v in st_seats(d):
+            st_name[(ex, ik)] = " ".join(inst.split())
+            st_v[(ex, ik, " ".join(course.split()), seat, fem, cr)][(d["year"], d["round"])] = v
+    state = {"exams": {}, "inst": [], "course": [], "rows": {}}
+    s_inst, s_course = {}, {}
+    for ex, cfg in ST_EX.items():
+        keys = [k for k in st_v if k[0] == ex]
+        if not keys:
+            continue
+        sy = max(y for k in keys for y, _ in st_v[k])
+        names = sorted({st_name[(ex, k[1])] for k in keys if any(y == sy for y, _ in st_v[k])})
+        s_link, s_stats = link([{"id": n, "name": n, "addr": town_of(n), "state": cfg["state"]} for n in names], colleges, by_state)
+        out_rows = []
+        for k in sorted(keys):
+            v = st_v[k]
+            last = max((r for y, r in v if y == sy), default=None)
+            if last is None:
+                continue
+            prev = max((r for y, r in v if y == sy - 1), default=None)
+            first = min(r for y, r in v if y == sy)
+            name = st_name[(ex, k[1])]
+            if name not in s_inst:
+                s_inst[name] = len(s_inst); state["inst"].append([name, s_link.get(name, (None,))[0]])
+            out_rows.append([s_inst[name], s_course.setdefault(k[2], len(s_course)), k[3], k[4], k[5], v[(sy, last)],
+                             v[(sy, first)] if first != last else None, v[(sy - 1, prev)] if prev is not None else None])
+        state["exams"][ex] = {"name": cfg["name"], "state": cfg["state"], "rank": cfg["rank"], "open": cfg["open"], "year": sy,
+                              "cats": list(cfg["cats"].items()), "src": cfg["src"]}
+        state["rows"][ex] = out_rows
+        print(f"{ex} predictor: {len(out_rows)} seats of {len(names)} institutes, {sy}; {sum(1 for n in names if n in s_link)} linked; {dict(s_stats)}")
+    state["course"] = list(s_course)
     mht = {"year": my, "inst": [x[1:] for x in sorted(m_inst.values())], "course": list(m_course), "hu": list(m_hu), "rows": mrows, "ai": arows}
     print(f"mhtcet predictor: {len(mrows)} state seats, {len(arows)} all-India seats, {len(m_inst)} institutes, {my}; "
           f"{sum(1 for x in m_inst.values() if x[2])} linked; {dict(mh_stats)}")
@@ -716,6 +799,7 @@ def build(exp, out):
     dump(out / "data" / "neet.json", neet)
     dump(out / "data" / "mhtcet.json", mht)
     dump(out / "data" / "wbjee.json", wbjee)
+    dump(out / "data" / "state.json", state)
     dump(out / "data" / "boards.json", json.loads(BOARDS.read_text()) if BOARDS.exists() else {})
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
     n_reddit = len({v["id"] for vs in voices.values() for v in vs})

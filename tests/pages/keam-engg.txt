@@ -1,0 +1,40 @@
+                                                                   OFFICE OF THE COMMISSIONER FOR ENTRANCE EXAMINATIONS, THIRUVANANTHAPURAM
+
+
+                                                                           KEAM 2026 - Admission to Engineering Courses
+                                                                                     Second Phase Allotment
+                                                                                            LAST RANK TABLE
+
+
+Applied Electronics & Instrumentation
+
+               Name of College                     Type   SM       EZ      MU        LA       DV        VK      BH        BX       KN          KU      SC      ST     EW      Other Categories
+      Government Engineering College,
+KKE                                                 G     9347    14245   11681    39051     54377     15026   19454    60124       -           -     58970     -     30308   FW:8302, SD:13549
+      Kozhikkode
+      College of
+TVE                                                 G     1683    2541     2010     4293     6824      4171     1906     3878    17337        47092   17440   55227   5985         FW:1128
+      Engineering,Thiruvananthapuram.
+      Rajagiri School of Engineering and
+RET                                                 S     16028   20484   17091    22401       -       21048   20632       -        -           -     63887     -       -     FW:13827, YN:22655
+      Technology, Ernakulam
+
+
+B.Tech. (Agricultural Engg.)
+
+               Name of College                     Type   SM       EZ      MU        LA       DV        VK      BH        BX       KN          KU      SC      ST     EW      Other Categories
+      Kelappaji College of Agricultural
+KCT                                                 G     17999   21080   21316    56777     34855     26293   38448    64860       -           -     45614   47307   40711       SD:53483
+      Engineering and Food Technology, Tavanur
+
+
+Artificial Intelligence and Machine Learning
+
+               Name of College                     Type    SM      EZ       MU       LA       DV        VK       BH       BX       KN          KU      SC      ST     EW      Other Categories
+      Mar Athanasius College of Engineering,
+MAC                                                 G     5743    6709     6009     12375    21628      8262    7373       -        -         29083   29207   27546     -         FW:4442
+      Kothamangalam
+      Al-Azhar College of Engineering and
+AAE                                                 S     64249     -        -        -         -        -        -        -        -           -       -       -       -         FW:47430
+      Technology, Idukki
+      Ahalia School of Engineering and

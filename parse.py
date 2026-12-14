@@ -1,5 +1,6 @@
 """Pure parsers for the collegedoor sources. Each returns a list of (record_id, data). Tested on saved pages in tests/."""
 import collections
+import itertools
 import hashlib
 import html
 import json
@@ -706,3 +707,297 @@ def nic_orcr(text, year, board):
         out.append((f"{board}/{year}/r{rnd}/" + hashlib.sha1(key.encode()).hexdigest()[:16],
                     {"kind": "nic-orcr", "board": board, "year": year, **d}))
     return out
+
+
+def _round_label(text):
+    m = re.search(r"(MOCK|FIRST|SECOND|THIRD|FOURTH|FIFTH|EXTENDED|SPECIAL|FINAL|[1-9](?:ST|ND|RD|TH))[A-Z ]{0,30}?ROUND|ROUND[- ]*([1-9IV]+)", text[:3000], re.I)
+    return re.sub(r"\s+", " ", m.group(0)).upper() if m else ""
+
+
+def _bbox_lines(bbox, dy=2.5):
+    """`pdftotext -bbox` -> lines of words [(page, y, x0, x1, text)]; words of one page with about the same y make a line."""
+    words = []
+    for pg, page in enumerate(re.findall(r"<page[^>]*>(.*?)</page>", bbox, re.S)):
+        for m in re.finditer(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="[\d.]+">(.*?)</word>', page):
+            words.append((pg, float(m.group(2)), float(m.group(1)), float(m.group(3)), html.unescape(m.group(4))))
+    lines = []
+    for w in sorted(words):
+        if lines and lines[-1][0][0] == w[0] and abs(lines[-1][0][1] - w[1]) < dy:
+            lines[-1].append(w)
+        else:
+            lines.append([w])
+    return [sorted(l, key=lambda w: w[2]) for l in lines]
+
+
+def kcet(bbox):
+    """Karnataka KEA UGCET cut-off ranks from `pdftotext -bbox` (one <word> with its box per word). Per college: a header of category
+    codes (1G, 2AG, GM, SCG ...), then one row per course with a rank or "--" per column. Course names and long ranks wrap inside their
+    cells ("247848." over "5"), so cells are rebuilt by position: a value goes to the header whose centre is nearest, and the parts of
+    one cell are joined top to bottom. -> (round label, seat type, [(college code, college, course, {category: rank})], rows that do not fit)"""
+    lines = _bbox_lines(bbox)
+    text = "\n".join(" ".join(w[4] for w in sorted(l, key=lambda w: w[2])) for l in lines)
+    seat = re.search(r"Seat Type:\s*(.+?)(?: Cut-Off Ranks|$)", text, re.M)
+    out, bad, college, head, rows = [], 0, None, None, []
+    val = re.compile(r"\d+\.?\d*|\.\d+|--")
+    def flush():
+        nonlocal bad
+        for r in rows:
+            cells = {c: "".join(t for _, t in sorted(parts)) for c, parts in r["cells"].items()}
+            try:
+                ranks = {c: float(v) for c, v in cells.items() if v != "--"}
+            except ValueError:
+                bad += 1; continue
+            if len(cells) < len(head) * 0.5:
+                bad += 1; continue
+            out.append((college[0], college[1], " ".join(r["name"]), ranks))
+        rows.clear()
+    for l in lines:
+        l = sorted(l, key=lambda w: w[2])
+        s = " ".join(w[4] for w in l)
+        if m := re.match(r"College:\s*([A-Z]\d{3})\s+(.+)", s):
+            if head: flush()
+            college, head = (m.group(1), m.group(2)), None
+        elif s.startswith("Course Name"):
+            if head: flush()
+            head = [((w[2] + w[3]) / 2, w[4]) for w in l[2:]]
+        elif head and college and not re.search(r"Generated on|abbreviation|KARNATAKA EXAMINATIONS|Non-Interactive|CUT-OFF|Seat Type", s):
+            left = [w for w in l if w[3] < head[0][0] - 15 and not val.fullmatch(w[4])]
+            vals = [w for w in l if w[2] > head[0][0] - 25 and val.fullmatch(w[4])]
+            if left and len(vals) >= len(head) * 0.5:
+                rows.append({"name": [w[4] for w in left], "cells": {}})
+            elif left and rows:
+                rows[-1]["name"] += [w[4] for w in left]
+            for w in vals:
+                if rows:
+                    c = min(head, key=lambda h: abs(h[0] - (w[2] + w[3]) / 2))[1]
+                    rows[-1]["cells"].setdefault(c, []).append((w[1], w[4]))
+    if head: flush()
+    return _round_label(text), (seat.group(1).strip() if seat else ""), out, bad
+
+
+def keam(text):
+    """Kerala CEE KEAM last rank table (pdftotext -layout): per course, a header (Type, SM, EZ, MU, ..., Other Categories) and one row per
+    college: a college code, the type, a last rank or "-" per column, then other categories ("FW:8302, SD:13549"). College names and other
+    categories wrap above and below the row line, centred on it: a row takes as many wrapped lines below as it has above (one name line
+    when its name is only below). -> (phase label, [records], bad)"""
+    phase = re.search(r"(First|Second|Third|Fourth|Fifth|Final|Mop[- ]?up|Stray|Special)[A-Za-z ]*?(?:Phase|Round|Allotment)", text[:2000], re.I)
+    skip = re.compile(r"COMMISSIONER FOR ENTRANCE|KEAM 20\d\d|^KEAM$|LAST RANK TABLE|Allotment$|^Page|^\d\d/\d\d/\d{4}\b")
+    cat_re = re.compile(r"\b([A-Z]{2}):(\d+)")
+    events, bad, course, head = [], 0, None, None   # ("row", rec, has name, has categories) / ("name", text) / ("other", text) / ("break",)
+    for line in text.splitlines():
+        t = line.strip()
+        if not t or skip.search(t):
+            continue
+        if t.startswith("Name of College"):
+            events.append(("break",))
+            head = t.split()[t.split().index("Type") + 1:]
+            head = head[:head.index("Other")] if "Other" in head else head
+            continue
+        m = re.match(r"([A-Z]{3,4})\s+(.*?)\s*\b([GSPCNA])\s+((?:(?:\d+|-)\s+){%d}(?:\d+|-))\s*(.*)$" % (len(head) - 1), t) if head else None
+        if m and course:
+            rec = {"course": course, "college_code": m.group(1), "college": m.group(2),
+                   "type": m.group(3), "ranks": {c: int(v) for c, v in zip(head, m.group(4).split()) if v != "-"}}
+            rec["ranks"].update((a, int(b)) for a, b in cat_re.findall(m.group(5)))
+            events.append(("row", rec, bool(m.group(2)), bool(cat_re.search(m.group(5)))))
+            continue
+        if not line.startswith(" ") and not cat_re.search(t) and re.fullmatch(r"[A-Za-z][A-Za-z0-9.&(),/' -]+", t):
+            events.append(("break",)); course, head = t, None   # a course heading starts at the left margin
+            continue
+        if re.match(r"[A-Z]{3,4}\s+.*\b[GSPCNA]\s+[\d-]", t):
+            bad += 1; continue
+        name = cat_re.sub("", t).strip(" ,")   # a name line can carry other categories at its right end
+        if name:
+            events.append(("name", name))
+        if cat_re.search(t):
+            events.append(("other", t))
+    out, last, frags = [], None, {"name": [], "other": []}
+    above = {}   # id(rec) -> {kind: lines taken from above}
+    def settle(nxt):   # share the lines between `last` and `nxt` (None: a table break or the end)
+        for kind, fs in frags.items():
+            if last is None:
+                k = 0
+            elif nxt is None:
+                k = len(fs)
+            else:
+                a, inline = above[id(last[1])][kind], last[2] if kind == "name" else last[3]
+                k = min(len(fs), a or (0 if inline or kind == "other" else 1))
+            if last is not None:
+                last[1]["_below_" + kind] = fs[:k]
+            if nxt is not None:
+                above.setdefault(id(nxt[1]), {"name": 0, "other": 0})[kind] = len(fs) - k
+                nxt[1]["_above_" + kind] = fs[k:]
+            frags[kind] = []
+    for e in events:
+        if e[0] in ("name", "other"):
+            frags[e[0]].append(e[1])
+        elif e[0] == "break":
+            settle(None); last = None
+        else:
+            settle(e); out.append(e[1]); last = e
+    settle(None)
+    for r in out:
+        r["college"] = " ".join(r.pop("_above_name", []) + ([r["college"]] if r["college"] else []) + r.pop("_below_name", [])).strip()
+        for t in r.pop("_above_other", []) + r.pop("_below_other", []):
+            r["ranks"].update((a, int(b)) for a, b in cat_re.findall(t))
+        if not r["college"]:
+            bad += 1
+    return (phase.group(0) if phase else ""), [r for r in out if r["college"]], bad
+
+def _cx(w):
+    return (w[2] + w[3]) / 2
+
+
+def bihar(bbox):
+    """BCECEB UGEAC / UGMAC opening and closing ranks from `pdftotext -bbox`. Header: INSTITUTE, BRANCH or COURSE, SEAT TYPE, CATEGORY,
+    then rank columns ("UR OPENING RANK", "CAT CLOSING RANK", "NEET ..."). Numbers are right-aligned, so a value goes to the column whose
+    right edge is nearest; empty cells stay empty. Long institute names wrap onto the line above the row.
+    -> (title, [{institute, course, seat_type, category, ranks: {"ur_open": n, ...}}], bad)"""
+    lines = _bbox_lines(bbox)
+    title = next((" ".join(w[4] for w in l) for l in lines if any("RANK OF" in " ".join(x[4] for x in l) for _ in [0])), "")
+    title = re.sub(r"\s*Page No:.*", "", title)
+    out, bad, head, pend = [], 0, None, []
+    for l in lines:
+        t = [w[4] for w in l]
+        if t and t[0] == "INSTITUTE" and "SEAT" in t:
+            cols, x = [], {}
+            for i, w in enumerate(l):
+                if w[4] in ("BRANCH", "COURSE", "SEAT"):
+                    x[w[4] if w[4] == "SEAT" else "course"] = w[2]
+                if w[4].startswith("CATEGORY"):
+                    x["cat"] = w[2]
+                if w[4] == "OPENING" and "end" not in x:
+                    x["end"] = w[2] - 10   # the category cell ends before the first rank column
+                if w[4] == "RANK" and i >= 2:
+                    pre = l[i - 2][4][len("CATEGORY"):] if l[i - 2][4].startswith("CATEGORY") else l[i - 2][4]
+                    cols.append((w[3], f"{pre.lower()}_{ {'OPENING': 'open', 'CLOSING': 'close'}.get(l[i - 1][4], l[i - 1][4].lower())}"))
+            head = (x, cols); pend = []
+            continue
+        if not head or re.match(r"(COMBINED|OPENING AND|Page)", " ".join(t)):
+            continue
+        x, cols = head
+        seat = [w for w in l if abs(w[2] - x["SEAT"]) < 6 and w[4] in ("General", "Female")]
+        name = [w[4] for w in l if w[2] < x["course"] - 4]
+        if not seat:
+            pend += name    # an institute name wrapped above its row
+            continue
+        # a long branch name can run on over the next columns: the category is the first short code inside the category cell
+        # (left-aligned in some files, centred in others)
+        cw = [w for w in l if x["cat"] - 5 <= w[2] < x["end"] and re.fullmatch(r"(E-)?[A-Z]{2,4}", w[4])][:1]
+        cat = [w[4] for w in cw]
+        course = [w[4] for w in l if x["course"] - 4 <= w[2] and w is not seat[0] and w not in cw and not re.fullmatch(r"\d+", w[4])]
+        ranks = {}
+        for w in l:
+            if re.fullmatch(r"\d+", w[4]) and w[2] > x["cat"] + 20:
+                ranks[min(cols, key=lambda c: abs(c[0] - w[3]))[1]] = int(w[4])
+        if len(cat) != 1 or not ranks or not (pend or name):
+            bad += 1; pend = []; continue
+        out.append({"institute": " ".join(pend + name), "course": " ".join(course), "seat_type": seat[0][4], "category": cat[0],
+                    "ranks": ranks})
+        pend = []
+    return title, out, bad
+
+
+def gj_engg(bbox):
+    """ACPC Gujarat degree engineering "Last Admitted Rank: Institute Wise - Program Wise" from `pdftotext -bbox`. One row per institute,
+    program, category and board; the institute and program cells wrap above and below the row line, so each wrapped line goes to the
+    nearest row on its page. -> (title, [{institute, course, category, exam (GUJCET or JEE), inst_type, rank}], bad)"""
+    lines = _bbox_lines(bbox)
+    title = " ".join(" ".join(w[4] for w in l) for l in lines[:3] if l[0][0] == 0)
+    x, top = None, {}   # top: y of the header on each page; the title lines above it are not cells
+    for l in lines:
+        t = [w[4] for w in l]
+        if "Course_name" in t and any(v.startswith("Cat") for v in t):   # Cat_Name, Cat_Code or Cat
+            x = x or {("Cat_Name" if w[4].startswith("Cat") else w[4]): w[2] for w in l}
+            top[l[0][0]] = l[0][1]
+    if x is None:
+        return title, [], 0
+    # the program column starts where its text starts (the header word is centred over it): both name columns are left-aligned,
+    # so the two most common word starts left of the categories are the two column edges
+    starts = collections.Counter(round(w[2]) for l in lines if l[0][1] > top.get(l[0][0], -1) + 2 for w in l if w[2] < x["Cat_Name"] - 8)
+    edges = sorted(v for v, _ in starts.most_common(2))
+    x["Course_name"] = edges[1] if len(edges) == 2 else x["Course_name"]
+    cats = {"GEN", "EWS", "SEBC", "SC", "ST", "TFWS", "OPEN", "ESM", "PH", "PWD"}
+    rows, frags, bad = [], [], 0
+    for l in lines:
+        # the category cell is not always under its header: find it by the board word that follows it
+        # the category is one word, or "<category> - PH" for persons with disability
+        j = next((j for j, (a, b) in enumerate(zip(l, l[1:]), 1) if (a[4].upper() in cats or re.fullmatch(r"[A-Z]+-PH", a[4]))
+                  and b[4] in ("GUJCET", "JEE")), None)
+        i = j and (j - 3 if j >= 3 and l[j - 1][4] == "PH" and l[j - 2][4] == "-" and l[j - 3][4].upper() in cats else j - 1)
+        right, left = (l[i:], l[:i]) if i is not None else ([w for w in l if w[2] >= x["Cat_Name"]], [w for w in l if w[2] < x["Cat_Name"]])
+        if i is not None and re.fullmatch(r"\d+(\.\d+)?", right[-1][4]):
+            rows.append({"page": l[0][0], "y": l[0][1], "inst": [], "course": [], "cat": re.sub(r"^OPEN\b", "GEN", " ".join(w[4] for w in l[i:j]).upper().replace("-PH", " - PH")),   # later rounds say OPEN
+                         "mid": [w[4] for w in l[j:-1]], "rank": float(right[-1][4])})
+        elif right and any(re.fullmatch(r"\d+\.\d\d", w[4]) for w in right):
+            bad += 1
+        if left and l[0][1] > top.get(l[0][0], -1) + 2:
+            frags.append((l[0][0], l[0][1], left))
+    # a cell is centred on its row line: a wrapped line below row A belongs to A only while it is no further below A than
+    # A's own top line is above it; otherwise it starts the cell of the next row B
+    for col in ("inst", "course"):
+        reach = {}
+        for pg, y, ws in frags:
+            ws = [w for w in ws if (w[2] < x["Course_name"] - 8) == (col == "inst")]
+            if not ws:
+                continue
+            a = [r for r in rows if r["page"] == pg and r["y"] <= y + 1]
+            b = [r for r in rows if r["page"] == pg and r["y"] > y + 1]
+            a, b = (a[-1] if a else None), (b[0] if b else None)
+            r = a if a and (not b or y - a["y"] <= reach.get(id(a), 0) + 2) else b
+            if r is None:
+                continue
+            reach[id(r)] = max(reach.get(id(r), 0), r["y"] - y)
+            r[col].extend((y, w[2], w[4]) for w in ws)
+    out = []
+    for r in rows:
+        mid = r["mid"]
+        board = " ".join(m for m in mid if m in ("GUJCET", "JEE", "Based"))
+        num = lambda m: re.fullmatch(r"\d+(\.\d+)?", m)
+        typ = " ".join(m for m in mid if m not in ("GUJCET", "JEE", "Based") and not num(m))
+        first = [float(m) for m in mid if num(m)]   # rounds 2 and 3 also give the first admitted rank
+        inst = " ".join(t for *_, t in sorted(r["inst"]))
+        course = " ".join(t for *_, t in sorted(r["course"]))
+        if not inst or not course:
+            bad += 1; continue
+        out.append({"institute": inst, "course": course, "category": r["cat"], "exam": board.replace(" Based", ""),
+                    "inst_type": typ, "rank": int(r["rank"]) if r["rank"] == int(r["rank"]) else r["rank"],
+                    **({"first_rank": int(first[0]) if first[0] == int(first[0]) else first[0]} if first else {})})
+    return title, out, bad
+
+
+def gj_med(bbox):
+    """Gujarat UG medical admission committee "Institutewise Last Rank" from `pdftotext -bbox`. Per institute and quota ("AMED - GQ"):
+    groups OPEN, SC, ST, SEBC, EWS of NEET percentile, score, rank and merit numbers; a group with no admission shows 0 or 99999.
+    A value goes to the nearest header column; the NEET rank columns belong to the nearest group label.
+    -> (title, [{label, quota, institute, course, ranks: {group: neet rank}}], bad)"""
+    lines = _bbox_lines(bbox)
+    title = next((" ".join(w[4] for w in l) for l in lines if "Rank" in " ".join(w[4] for w in l) and "UG" in " ".join(w[4] for w in l)), "")
+    out, bad, groups, cols, course, name_x = [], 0, [], [], "", 0
+    for l in lines:
+        t = [w[4] for w in l]
+        if "OPEN" in t:
+            groups = [(_cx(w), w[4]) for w in l]; cols = []; continue
+        if any(v in t for v in ("Percentile", "Score", "Rank", "Merit")) and not re.search(r"\d\.\d", " ".join(t)):
+            for w in l:
+                if w[4] in ("Percentile", "Score", "Rank", "Merit") and not any(abs(c[0] - _cx(w)) < 8 for c in cols):
+                    cols.append((_cx(w), w[4]))
+            if "Inst.Name" in t:
+                name_x = l[t.index("Inst.Name")][2]
+            continue
+        if len(l) == 1 and re.fullmatch(r"[A-Z]{4,}", t[0]):
+            course = t[0]; continue
+        m = re.match(r"([A-Z]+) - ([A-Z]+)$", " ".join(t[:3]))
+        if not m or not cols:
+            continue
+        name = list(itertools.takewhile(lambda v: not re.fullmatch(r"\d+(\.\d+)?", v), t[3:]))
+        ranks = {}
+        for w in l[3 + len(name):]:
+            if not re.fullmatch(r"\d+(\.\d+)?", w[4]):
+                bad += 1; break
+            c = min(cols, key=lambda c: abs(c[0] - _cx(w)))
+            if c[1] == "Rank" and w[4] not in ("0", "99999"):
+                g = min(groups, key=lambda g: abs(g[0] - c[0]))[1]
+                ranks[{"SE": "SEBC", "EW": "EWS"}.get(g, g)] = int(float(w[4]))
+        else:
+            out.append({"label": m.group(1), "quota": m.group(2), "institute": " ".join(name), "course": course, "ranks": ranks})
+    return title, out, bad

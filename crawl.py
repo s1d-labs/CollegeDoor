@@ -4,6 +4,7 @@
     python crawl.py --local KIND JSON   # one item without the hub, e.g. --local nmc '{"list": "ug", "page": 1}'
 """
 import base64
+import collections
 import hashlib
 import io
 import json
@@ -521,7 +522,52 @@ def do_nic_orcr(hub, s, p):
     yield from rows
 
 
-KINDS = {"nic-orcr": do_nic_orcr, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+# --- State counselling cut-off PDFs (KCET, KEAM, ACPC Gujarat, Gujarat UG medical, Bihar UGEAC / UGMAC): one PDF per item.
+STATE_PDF = {   # fmt -> (pdftotext mode, parser, the fields that name one seat group)
+    "kcet": ("-bbox", parse.kcet, None),
+    "keam": ("-layout", parse.keam, ("course", "college_code")),
+    "gj-engg": ("-bbox", parse.gj_engg, ("institute", "course", "category", "exam")),
+    "gj-med": ("-bbox", parse.gj_med, ("course", "label", "quota")),
+    "bihar": ("-bbox", parse.bihar, ("institute", "course", "seat_type", "category")),
+}
+
+
+def do_state_pdf(hub, s, p):
+    import shutil
+    import subprocess
+    import tempfile
+    if not shutil.which("pdftotext"):
+        raise RuntimeError("pdftotext is not installed (poppler-utils)")
+    data, why = _fetch_pdf(hub, s, p["url"])
+    if data is None:
+        raise RuntimeError(why)
+    hub.upload_many([(f"{p['board']}/{p['year']}/{p['url'].rsplit('/', 1)[-1].replace(' ', '_')}", data, "application/pdf")])
+    mode, fn, key = STATE_PDF[p["fmt"]]
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(data); f.flush()
+        text = subprocess.run(["pdftotext", mode, f.name, "-"], capture_output=True, text=True, timeout=600, check=True).stdout
+    base = {k: p[k] for k in ("board", "year", "round", "stage", "stream", "list") if k in p} | {"kind": "state-pdf", "source_url": p["url"]}
+    if p["fmt"] == "kcet":
+        label, seat, rows, bad = fn(text)
+        base |= {"round_label": label, "seat_type": seat}
+        rows = [{"college_code": c, "college": n, "course": co, "ranks": r} for c, n, co, r in rows]
+        key = ("list", "college_code", "course")
+    else:
+        label, rows, bad = fn(text)
+        base["round_label"] = label
+    hub.metric("rows_unread", bad)
+    if not rows:
+        raise Skip("no cut-off rows read")
+    seen = collections.Counter()   # a few seat groups are printed twice with other ranks (UGEAC 2026 round 1): keep both
+    for r in rows:
+        r = base | r
+        k = "|".join(str(r.get(k, "")) for k in key).lower()
+        seen[k] += 1
+        h = hashlib.sha1((k + (f"#{seen[k]}" if seen[k] > 1 else "")).encode()).hexdigest()[:16]
+        yield f"{p['board']}/{p['year']}/{p['round']}/{h}", r
+
+
+KINDS = {"state-pdf": do_state_pdf, "nic-orcr": do_nic_orcr, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

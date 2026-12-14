@@ -604,7 +604,27 @@ async function predict() {
   const cat = $("#pcat"), catl = $("#pcatl"), exam = $("#pexam");
   let N = null;   // NEET seats, loaded when NEET is chosen
   let M = null;   // MHT-CET seats, loaded when MHT-CET is chosen
+  let S = null;   // state counselling seats (KCET, KEAM, ACPC, Gujarat medical, UGEAC, UGMAC), loaded when one is chosen
+  const STATE_EX = new Set(["kcet", "keam", "keam-med", "acpc", "gjmed", "ugeac", "ugmac"]), scat = $("#pscat");
+  const stCats = () => {   // the chosen exam's own categories
+    const e = S?.exams[exam.value], keep = scat.value || qs.get("sc");
+    scat.innerHTML = e ? e.cats.map(([c, l]) => `<option value="${esc(c)}">${esc(l)}</option>`).join("") : "";
+    if (e && e.cats.some(([c]) => c === keep)) scat.value = keep;
+    $("#pcatl").hidden = !(exam.value === "ugeac" && e && scat.value !== e.open);   // UGEAC category seats close on the category rank
+    if (e) $("#pcrlt").textContent = e.rank;
+  };
+  scat.onchange = stCats;
   cat.onchange = exam.onchange = () => {
+    const stx = STATE_EX.has(exam.value);
+    $("#pscatl").hidden = !stx; cat.closest("label").hidden = stx;
+    if (stx) {
+      for (const id of ["#pstate"]) $(id).closest("label").hidden = true;
+      $("#pgen").closest("label").hidden = !["ugeac", "ugmac"].includes(exam.value);   // only Bihar has female-only seats in these lists
+      $("#phul").hidden = true; $("#pcrl").step = "1";
+      if (!S) getJSON("data/state.json").then(d => { S = d; stCats(); });
+      return stCats();
+    }
+    $("#pstate").closest("label").hidden = false;
     const neet = exam.value === "neet", mh = exam.value === "mhtcet";   // MCC allots every seat by the all-India rank: no category rank, gender or home state
     catl.hidden = neet || mh || cat.value === "OPEN";
     for (const id of ["#pgen", "#pstate"]) $(id).closest("label").hidden = neet;
@@ -700,7 +720,35 @@ async function predict() {
       : `<p class="empty">No WBJEE seat closed at or past this rank in ${W.year}${want ? " for that course" : ""}.</p>`;
     $("#pnote").innerHTML = `WBJEE ${W.year}: closing general merit rank of each WBJEE seat in the last round, with round 1 and the year before. Source: <a href="https://wbjeeb.nic.in/" rel="noopener">WBJEE Board</a> opening and closing rank report. Seats for JEE Main ranks and tuition fee waiver seats are not shown.`;
   };
+  const stShow = async () => {
+    const ex = exam.value, rank = +$("#pcrl").value, cr = +$("#pcr").value || 0, female = $("#pgen").value === "F", want = $("#pprog").value.trim().toLowerCase();
+    if (!S) { const stop = loading($("#pout"), "Loading state cut-offs"); S = await getJSON("data/state.json").finally(stop); stCats(); }
+    const e = S.exams[ex];
+    if (!e) { $("#pout").innerHTML = `<p class="empty">No cut-offs for this exam yet.</p>`; return; }
+    const c = scat.value || e.open;
+    if (!rank) { $("#pout").innerHTML = `<p class="empty">Give your ${esc(e.rank)} to see seats.</p>`; return; }
+    history.replaceState(null, "", "?" + new URLSearchParams({ exam: ex, crl: rank, sc: c, ...(cr ? { cr } : {}), g: $("#pgen").value, ...(want ? { prog: want } : {}) }));
+    const out = [];
+    for (const [ii, ci, seat, fem, byCat, close, r1, prev] of S.rows[ex]) {
+      if ((seat !== e.open && seat !== c) || (fem && !female)) continue;
+      const r = byCat ? cr : rank;
+      if (!r || r > close * 1.1) continue;
+      const [iname, code] = S.inst[ii], course = S.course[ci];
+      if (want && !course.toLowerCase().includes(want) && !iname.toLowerCase().includes(want)) continue;
+      out.push({ iname, code, course, seat: e.cats.find(([k]) => k === seat)?.[1] || seat, fem, close, r1, prev, chance: r <= close * 0.9 ? "Likely" : r <= close ? "Possible" : "Stretch" });
+    }
+    out.sort((a, b) => a.close - b.close);
+    const n = { Likely: 0, Possible: 0, Stretch: 0 }; out.forEach(o => n[o.chance]++);
+    $("#pout").innerHTML = out.length ? `<p class="small">${fmt(out.length)} seats: ${n.Likely} likely, ${n.Possible} possible, ${n.Stretch} stretch. The most sought seats come first.${ex === "ugeac" && c !== e.open && !cr ? " Give your category rank to see category seats." : ""}</p>
+      ${table(["Chance", "Institute", "Course", "Seat", `#Closed ${e.year}`, `#First round`, `#Closed ${e.year - 1}`], out.slice(0, 400).map(o => `<tr><td><span class="chance ${o.chance.toLowerCase()}">${o.chance}</span></td>
+        <td>${o.code ? `<a href="${link(o.code)}">${esc(o.iname)}</a>` : esc(o.iname)}</td><td>${esc(o.course)}</td><td>${esc(o.seat)}${o.fem ? " · female" : ""}</td>
+        <td class="num">${fmt(o.close)}</td><td class="num">${o.r1 ? fmt(o.r1) : ""}</td><td class="num">${o.prev ? fmt(o.prev) : ""}</td></tr>`).join(""))}
+      ${out.length > 400 ? `<p class="small">The first 400 of ${fmt(out.length)} are shown. Type a course or college name to narrow the list.</p>` : ""}`
+      : `<p class="empty">No seat closed at or past this rank in ${e.year}${want ? " for that course" : ""}.</p>`;
+    $("#pnote").innerHTML = `${esc(e.name)} ${e.year}: the closing rank of each seat in the last round we have, with the first round and the year before. These are state quota seats for candidates who meet ${esc(e.state)}'s eligibility rules. Source: ${e.src}. Closing ranks move every year.`;
+  };
   const show = () => {
+    if (STATE_EX.has(exam.value)) return stShow();
     if (exam.value === "wbjee") return wbShow();
     if (exam.value === "mhtcet") return mhShow();
     if (exam.value === "neet") return neetShow();

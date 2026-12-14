@@ -337,13 +337,24 @@ Built:
   Project `collegedoor-state-orcr`, kind `nic-orcr`. Other boards on the same NIC report can be added as items.
   The site shows the WBJEE seats only. The JEE(Main) seats in Bengal use the JEE Main rank. Tuition fee waiver seats need an income proof and are not shown.
 
-Next, in this order (official closing ranks for each seat, text PDFs, reachable from the box):
+Built on 2026-12-14 (kind `state-pdf`, one PDF for each queue item; the PDF goes to the bucket at `<board>/<year>/<file>`):
 
-1. Karnataka KCET: `https://cetonline.karnataka.gov.in/kea/ugcet2026` (also 2025, 2024). Use the `...english.pdf` file names. The 2024 text joins some numbers: read it by x-position.
-2. Kerala KEAM: `https://cee.kerala.gov.in/keam2026/last_rank` (also 2025). Engineering and MBBS/BDS have the same table. `/keam2024/` answers 403.
-3. Gujarat: ACPC engineering (`https://acpc.gujarat.gov.in/be-b-tech`, 2024-2026) and medadmgujarat.org medical (2022-2026).
-4. Bihar BCECE: `https://bceceboard.bihar.gov.in/pdf_Web/UGEAC26_OCR_R2.pdf` (engineering), `UGMAC26_OCR_R3.pdf` (medical). Only the current year stays online.
-5. MP DTE: a form with three postbacks and no CAPTCHA (2025).
+| Project | Source | Files | Rows read (local run, 2026-12-14) |
+|---|---|---|---|
+| `collegedoor-kcet` | KEA, `cetonline.karnataka.gov.in/keawebentry456/ugcet<year>/PROF_CODE_E_<R or H>_<date>english.pdf` | 2025 rounds 1-3, 2026 rounds 1-2; general (R) and Hyderabad-Karnataka (H) lists | 16,178 |
+| `collegedoor-keam` | CEE Kerala, `cee.kerala.gov.in/keam<year>/list/lastrank/` | 2025 and 2026; engineering phases 1-2, MBBS / BDS phases 1-3 | 3,587 |
+| `collegedoor-gujarat` | ACPC (`acpc.gujarat.gov.in`), Gujarat UG medical committee (`medadmgujarat.ncode.in`) | engineering 2025 round 3, 2026 rounds 1-3; medical compiled last ranks 2024 and 2025 | 9,201 and 616 |
+| `collegedoor-bihar` | BCECE Board, `bceceboard.bihar.gov.in/pdf_Web/` | UGEAC 2026 rounds 1-2; UGMAC 2026 rounds 2-5 | 5,026 and 575 |
+
+- The parsers read word positions (`pdftotext -bbox`) for KCET, ACPC, Gujarat medical and Bihar, and `pdftotext -layout` for KEAM. Each file gave 0 unread rows, except ACPC 2026 round 2 (2 rows).
+- KCET: the mock and provisional lists are not used. The 2026 third round list (`PROF_CODE_E_R_04092026english.pdf`, provisional) answered HTTP 404 on 2026-12-14. The 2024 file has another layout and is not read.
+- KEAM: names and other categories (FW, SD, PD ...) wrap above and below the row line; the parser splits them between the two rows.
+- ACPC: the program cell wraps above and below its row; a wrapped line goes to the row whose cell it centres on. Later rounds write `OPEN` for `GEN` and `TFWs` for `TFWS`. The 2024-25 closure file has another layout and is not read.
+- Gujarat medical 2026: the round lists give state merit numbers, not NEET ranks. They are not read.
+- Bihar: only the current year is online. UGEAC 2026 round 1 prints 4 seat groups twice with other ranks; both are kept (the record id has a number).
+- The site shows the seats open to every candidate with a category. Kannada medium, rural, Hyderabad-Karnataka, TFWS, ex-servicemen, PH, management, NRI, dependent and `E-` quota seats stay in the records only.
+
+Next: MP DTE (a form with three postbacks and no CAPTCHA, 2025).
 
 Not possible from the box on 2026-12-14:
 

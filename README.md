@@ -34,6 +34,10 @@ Checked on 2026-12-13, before the build.
 | `collegedoor-mcc` | Medical Counselling Committee (mcc.nic.in result PDFs) | opening and closing NEET-UG all-India rank per institute, quota, course and category: round 1, and the seats held after round 3 (docs/SOURCE.md section 12) | 3 years (2024-2026) |
 | `collegedoor-mhtcet` | Maharashtra State CET Cell (fe2026.mahacet.org cut-off PDFs) | closing merit number and percentile per choice code (institute + course), seat level, category code and stage; all-India seat cut-offs with the exam (docs/SOURCE.md section 13) | 28 lists (2023-2026, CAP rounds 1-4, Maharashtra and all-India) |
 | `collegedoor-state-orcr` | State counselling on the NIC framework (admissions.nic.in): WBJEE | opening and closing rank per round, institute, program, seat type, quota and category (docs/SOURCE.md section 14) | 3 years (2024-2026) |
+| `collegedoor-kcet` | Karnataka Examinations Authority (KCET cut-off PDFs) | cut-off rank per college, course and category code, for the general and Hyderabad-Karnataka lists (docs/SOURCE.md section 14) | 10 lists (2025-2026) |
+| `collegedoor-keam` | Commissioner for Entrance Examinations, Kerala (KEAM last rank PDFs) | last rank per course, college and category, engineering and MBBS / BDS | 9 lists (2025-2026) |
+| `collegedoor-gujarat` | ACPC Gujarat (engineering) and the Gujarat UG medical admission committee | last admitted rank per institute, program, category and exam; last NEET rank per medical college, quota and category | 6 lists (2024-2026) |
+| `collegedoor-bihar` | BCECE Board, Bihar (UGEAC and UGMAC opening and closing rank PDFs) | opening and closing ranks per institute, course, seat type and category | 6 lists (2026) |
 | `collegedoor-pci` | Pharmacy Council of India (www.pci.gov.in) | approved pharmacy institutions: 2,228 B.Pharm, 5,128 D.Pharm, 458 Pharm.D, 1,364 M.Pharm and 4 smaller lists; course, intake and session from the decision text (docs/SOURCE.md section 10) | 8 lists |
 
 Record ids:
@@ -108,7 +112,8 @@ What the build does:
 - NAAC and NIRF join on the AISHE code: an exact link.
 - Reddit posts join on names and short forms: an indicator, not a certain link. An alias that fits two colleges is not used.
   Short all-caps forms (VIT, DTU) match only in capitals. The links go to `ws_trideep.collegedoor_reddit_links`.
-- `predict.html`: a JoSAA college predictor and a JEE Main marks-to-percentile tool. Sources and credits: docs/SOURCE.md section 11.
+- `predict.html`: a college predictor and a JEE Main marks-to-percentile tool. Sources and credits: docs/SOURCE.md sections 11-14.
+  The predictor covers JoSAA, MCC NEET-UG, MHT-CET, WBJEE, KCET, KEAM (engineering and medical), ACPC Gujarat, Gujarat medical, and Bihar UGEAC and UGMAC.
 - Output: three pages, `data/search.json` (8.4 MB) and 256 shard files with the college details.
 
 ## Not done
