@@ -1,0 +1,33 @@
+                             Summarised information under RTI for IPM 2026-31 Batch
+1). Applicants who secured positive raw score (greater than or equal to 1) in all three sections
+   Category             Female           Male           Total
+   EWS                    322            672             994
+   General               5597           7470            13067
+   NC-OBC                1022           1681             2703
+   PwD                     19             64              83
+   SC                     315            546             861
+   ST                      75            133             208
+   Grand Total           7350           10566           17916
+2). Minimum Cut-off marks in each section for the various categories, number of applicants meeting with sectional cut-off
+                      Quantitative   Quantitative       Verbal                         Total
+   Category                                                          Female Male
+                       Ability SA    Ability MCQ        Ability                      Candidates
+   EWS                     16             17              79          14      56         70
+   General                 28             27             111          68     225        293
+   NC-OBC                  16             14              70          70     175        245
+   PwD                      4              3              30          15      41         56
+   SC                      12             10              58          38      81        119
+   ST                       8              8              49          15      40         55
+3). Aptitude Test Score (ATS)
+                                      Minimum of      Maximum
+   Category              Count       Aptitude Test   Aptitude Test
+                                     Score (ATS)     Score (ATS)
+   EWS                     70            31.16390        71.70397
+   General                293            50.25931        91.00643
+   NC-OBC                 245            24.86465        72.81828
+   PwD                     56             1.82927        50.13602
+   SC                     119            16.47481        60.77526
+   ST                      55            13.44144        50.17221
+   Total                  838
+   Aptitude Test Score (ATS) is calculated only for the above 838 candidates who meet with the above-mentioned
+   sectional cut-off marks in various categories.

@@ -38,6 +38,11 @@ Checked on 2026-12-13, before the build.
 | `collegedoor-keam` | Commissioner for Entrance Examinations, Kerala (KEAM last rank PDFs) | last rank per course, college and category, engineering and MBBS / BDS | 9 lists (2025-2026) |
 | `collegedoor-gujarat` | ACPC Gujarat (engineering) and the Gujarat UG medical admission committee | last admitted rank per institute, program, category and exam; last NEET rank per medical college, quota and category | 6 lists (2024-2026) |
 | `collegedoor-bihar` | BCECE Board, Bihar (UGEAC and UGMAC opening and closing rank PDFs) | opening and closing ranks per institute, course, seat type and category | 6 lists (2026) |
+| `collegedoor-mp` | DTE Madhya Pradesh (B.E. opening and closing rank PDFs) | opening and closing rank per institute, branch, fee waiver flag and allotted category (docs/SOURCE.md section 15) | 12 lists (2024-2026) |
+| `collegedoor-nic` | Counselling boards on the NIC service (admissions.nic.in): CSAB, NCHM, NIFT, NIMCET, GGSIPU, UPTAC, HBTU, MMMUT, JAC Chandigarh, IIMC, Chhattisgarh and others | opening and closing rank (or score) per round, institute, program, quota, category and gender | 139 board years (2024-2026) |
+| `collegedoor-clat` | Consortium of NLUs (CLAT 2026 allotment lists) | seats, AIR cut-off and category rank cut-off per NLU, programme and reservation; no candidate rows | 315 files (lists 1-5) |
+| `collegedoor-imu` | Indian Maritime University (IMU CET 2026 allotment lists) | count and CET rank range per programme, campus and allotted category; no names | 10 lists |
+| `collegedoor-ipmat` | IIM Rohtak and IIM Indore (IPMAT summaries) | cut-off marks and aptitude test score range per category | 4 files (2024-2026) |
 | `collegedoor-pci` | Pharmacy Council of India (www.pci.gov.in) | approved pharmacy institutions: 2,228 B.Pharm, 5,128 D.Pharm, 458 Pharm.D, 1,364 M.Pharm and 4 smaller lists; course, intake and session from the decision text (docs/SOURCE.md section 10) | 8 lists |
 
 Record ids:
@@ -86,6 +91,8 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 | The AISHE code list is in `data/aishe-codes.txt` (73,136 codes). | The programme batches must exist when the queue is seeded. Refresh the file from the three lists when AISHE grows. |
 | Monthly refresh from 2027-01: the setup workflow runs on the 1st of each month, and whole-list items get the month in their key. | The lists change during the year (new colleges, seats, accreditations, fee orders). A new key runs again; record ids stay the same, so records are updated in place. NIRF and JoSAA years do not change after they are published. |
 | NIRF records keep the parsed tables, not the PDF text. | The PDF is in the bucket. A parser change can read it again. |
+| CLAT and IMU lists: only totals and cut-offs are kept, and the PDFs are not uploaded. | The lists name candidates by admit card number or by name (lab rule 3). |
+| `certs/` holds public intermediate certificates. | Some servers (www.imu.edu.in) do not send them. Verification stays on. |
 
 ## Site
 
@@ -113,7 +120,8 @@ What the build does:
 - Reddit posts join on names and short forms: an indicator, not a certain link. An alias that fits two colleges is not used.
   Short all-caps forms (VIT, DTU) match only in capitals. The links go to `ws_trideep.collegedoor_reddit_links`.
 - `predict.html`: a college predictor and a JEE Main marks-to-percentile tool. Sources and credits: docs/SOURCE.md sections 11-14.
-  The predictor covers JoSAA, MCC NEET-UG, MHT-CET, WBJEE, KCET, KEAM (engineering and medical), ACPC Gujarat, Gujarat medical, and Bihar UGEAC and UGMAC.
+  The predictor covers JoSAA, MCC NEET-UG, MHT-CET, WBJEE, KCET, KEAM (engineering and medical), ACPC Gujarat, Gujarat medical, Bihar UGEAC and UGMAC,
+  MP DTE, the boards on the NIC counselling service, CLAT (UG and PG), IMU CET and IPMAT (IIM Rohtak, IIM Indore).
 - Output: three pages, `data/search.json` (8.4 MB) and 256 shard files with the college details.
 
 ## Not done
@@ -123,7 +131,8 @@ What the build does:
 
 - College fees of other states. Maharashtra and Gujarat are built. docs/SOURCE.md section 4 lists the other states and why they wait.
 - The fee sources use their own institute codes, not AISHE or AICTE codes. A join needs name, district and course matching.
-- AICTE courses of years before 2025-26, NIRF 2016, CSAB ranks, JoSAA seat matrix (calls are in docs/SOURCE.md).
+- AICTE courses of years before 2025-26, NIRF 2016, JoSAA seat matrix (calls are in docs/SOURCE.md).
+- MP DTE internal branch change files, IMU upgrade lists, CLAT 2024-2025, COMEDK, DU CSAS (docs/SOURCE.md section 15).
 - The AICTE `faculty.php` call (data on persons) is not collected (lab rule 3).
 - Social media comments (see Decisions).
 - The pool runs have not started yet: the setup workflow runs after this PR is merged.

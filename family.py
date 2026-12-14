@@ -244,6 +244,73 @@ for _st, (_title, _target) in {
                    "payload": {"kind": "state-pdf", "board": _st, **it, "expected": 1000}} for it in STATE_PDFS[_st]],
     })
 
+# MP DTE B.E. opening / closing ranks (dte.mponline.gov.in, Quick Links / Online Counselling / OPCL; all 15 files answered on 2026-12-14).
+# RF = first round, FU = upgrade / TFW round, SR = second round, TR = qualifying-exam round. SL (internal branch change) files
+# have another table (exam type and merit columns, change remarks) and are not read yet.
+MP_DTE = "https://dte.mponline.gov.in/Quick%20Links/OnlineCounselling/{y}/OPCL/BE/BE_{t}_{y}.pdf"
+MP_ROUNDS = (("RF", "First round"), ("FU", "Upgrade round"), ("SR", "Second round"), ("TR", "Qualifying-exam round"))
+# Boards on the NIC counselling framework (admissions.nic.in getAgencyBoardInfo, read 2026-12-14): 2024-2026, without the school
+# scheme (143), ITI (158), JoSAA (106, project josaa) and WBJEE engineering (project state-orcr)
+NIC_BOARDS = json.loads((Path(__file__).resolve().parent / "nic_boards.json").read_text())
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-mp", "title": "Madhya Pradesh DTE B.E. counselling: opening and closing ranks per institute, branch and category",
+        "target": "dte.mponline.gov.in", "proxy": "IN", "probe": None,   # PDF files; no page to check
+        "unit_label": "cut-off list", "record_label": "seat group",
+        "items": [{"key": f"mp-{y}-r{r}-{t.lower()}", "payload": {"kind": "state-pdf", "fmt": "mp-dte", "board": "mp", "year": y, "round": r,
+                                                                 "stage": st, "url": MP_DTE.format(y=y, t=t), "expected": 1500}}
+                  for y in (2024, 2025, 2026) for r, (t, st) in enumerate(MP_ROUNDS, 1)],
+    },
+    {
+        "name": f"{FAMILY}-nic", "title": "Counselling boards on the NIC framework (CSAB, NCHM, NIFT, NIMCET, GGSIPU, UPTAC, JAC Chandigarh ...): opening and closing ranks",
+        "target": "admissions.nic.in", "proxy": "IN", "probe": None,
+        "unit_label": "board year", "record_label": "seat group",
+        "items": [{"key": b, "payload": {"kind": "nic-json", "board": f"nic-{b[:-4]}", "board_id": b, "year": int("20" + b[-4:-2]),
+                                         "name": n, "expected": 500}} for b, n in NIC_BOARDS.items()],
+    },
+]
+
+# CLAT 2026 allotment lists 1-5 (clat2026.consortiumofnlus.ac.in/clat-2026/<first..fifth>-list.html, read 2026-12-14). The 2024 and
+# 2025 lists did not answer. Only the cut-off rank table of each file is kept (the files list candidates by admit card number).
+CLAT_FILES = json.loads((Path(__file__).resolve().parent / "clat_lists.json").read_text())
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-clat", "title": "CLAT 2026 allotment lists: seats, AIR cut-off and category rank cut-off per NLU, programme and reservation",
+        "target": "s3.ap-south-1.amazonaws.com", "proxy": "", "probe": None,   # the consortium's file store answers from anywhere
+        "unit_label": "list file", "record_label": "reservation",
+        "items": [{"key": f.removesuffix(".pdf").replace("/", "-"), "payload": {"kind": "clat", "year": 2026, "list": int(f[4]), "file": f,
+                                                                                 "expected": 15}} for f in CLAT_FILES],
+    },
+]
+
+# IMU CET 2026 allotment lists (www.imu.edu.in/imunew/admissions-2026-27, read 2026-12-14). They name candidates: only counts and
+# rank ranges are kept. Left out: the MBA list of 29.07.2026 (Google-form applicants, no CET rank) and the upgrade lists.
+IMU_LISTS = [("UG", 1, "UG_FirstList_25062026"), ("UG", 1, "UG_SS_FirstList_25062026"), ("UG", 2, "UG_SecondList_13072026"),
+             ("UG", 3, "UG_Thirdlist_20072026"), ("BBA", 1, "BBA_FirstList_06072026"), ("BBA", 2, "BBA_SecondList_14072026"),
+             ("MBA", 1, "MBA_FirstList_25062026"), ("MBA", 2, "MBA_SecondList_13072026"), ("MBA", 3, "MBA_Thirdlist_23072026"),
+             ("MTech", 1, "MTech_FirstList_25062026")]
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-imu", "title": "Indian Maritime University CET 2026 allotment lists: seats and CET rank range per programme, campus and category",
+        "target": "www.imu.edu.in", "proxy": "IN", "probe": None,   # PDF files; the server leaves out its intermediate certificate (certs/)
+        "unit_label": "allotment list", "record_label": "seat group",
+        "items": [{"key": f.lower(), "payload": {"kind": "imu", "year": 2026, "level": lv, "round": r, "file": f"2026/{f}.pdf", "expected": 30}}
+                  for lv, r, f in IMU_LISTS],
+    },
+]
+
+# IPMAT cut-offs (read 2026-12-14): IIM Rohtak publishes a summary each year; IIM Indore an RTI summary (2026 found)
+IPMAT = [("iim-rohtak", y, f"https://www.iimrohtak.ac.in/assets/images/IPMAT%20{y}%20Summary.pdf") for y in (2024, 2025, 2026)] + [
+    ("iim-indore", 2026, "https://iimidr.ac.in/wp-content/uploads/2026/05/RTI-Information-2026-31.pdf")]
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-ipmat", "title": "IPMAT (IIM Indore, IIM Rohtak): cut-off marks and score ranges per category",
+        "target": "www.iimrohtak.ac.in", "proxy": "IN", "probe": None,   # two institutes' file stores; one PDF each
+        "unit_label": "summary", "record_label": "category",
+        "items": [{"key": f"{i}-{y}", "payload": {"kind": "ipmat", "institute": i, "year": y, "url": u, "expected": 10}} for i, y, u in IPMAT],
+    },
+]
+
 PROBES = [
     {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
     {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},

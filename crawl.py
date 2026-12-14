@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import requests
@@ -23,6 +24,9 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chr
 STOP = stop_flag(install=False)
 
 
+CERTS = Path(__file__).resolve().parent / "certs"   # public intermediates that servers here leave out (www.imu.edu.in: Entrust DV TLS Issuing RSA CA 2)
+
+
 class Skip(Exception):
     """The item cannot be done now (site error); the hub retries it later."""
 
@@ -30,7 +34,7 @@ class Skip(Exception):
 def session():
     s = requests.Session()
     s.headers["User-Agent"] = UA
-    s.verify = ca_bundle()   # several of these servers do not send their intermediate certificate
+    s.verify = ca_bundle(sorted(CERTS.glob("*.pem")))   # several of these servers do not send their intermediate certificate
     return s
 
 
@@ -522,6 +526,98 @@ def do_nic_orcr(hub, s, p):
     yield from rows
 
 
+NIC_API = "https://admissions.nic.in/ecounsapi/admissionapi/api/cmsservice.asmx/getConfiguredORCRInfo?boardId="
+
+
+def do_nic_json(hub, s, p):
+    """The JSON service behind the opening / closing rank pages of counselling boards on the NIC framework: one board-year per item."""
+    r = get(hub, s, NIC_API + p["board_id"], timeout=300, headers={"Content-Type": "application/json"})
+    name, rows = parse.nic_json(r.text)
+    if not rows:
+        raise Skip("the board has no opening / closing ranks")
+    seen = collections.Counter()   # the id is the seat group: every field except the two ranks
+    for row in rows:
+        k = "|".join(f"{a}={b}" for a, b in sorted(row.items()) if a not in ("opening_rank", "closing_rank", "rank_rounded"))
+        seen[k] += 1
+        h = hashlib.sha1((k + (f"#{seen[k]}" if seen[k] > 1 else "")).encode()).hexdigest()[:16]
+        yield f"{p['board']}/{p['year']}/{h}", {"kind": "nic-json", "board": p["board"], "year": p["year"], "board_id": p["board_id"],
+                                                "board_name": name, "source_url": NIC_API + p["board_id"], **row}
+
+
+CLAT = "https://s3.ap-south-1.amazonaws.com/files2026.consortiumofnlus.ac.in/"
+
+
+def do_clat(hub, s, p):
+    """One CLAT allotment list PDF of one NLU and programme. The file lists candidates by admit card number, so it is not uploaded
+    and its rows are not read: only its "Cut-Off Rank Table" becomes records."""
+    import subprocess
+    import tempfile
+    data, why = _fetch_pdf(hub, s, CLAT + p["file"])
+    if data is None:
+        raise RuntimeError(why)
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(data); f.flush()
+        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, timeout=300, check=True).stdout
+    title, inst, bad, rows = parse.clat(text)
+    hub.metric("rows_unread", bad)
+    if not rows:
+        raise Skip("no cut-off rank table")
+    stem = p["file"].rsplit("/", 1)[-1].removesuffix(".pdf")
+    level, program = stem.split("-", 1)[0], stem.split("-", 1)[1].rsplit("-", 1)[0]
+    seen = collections.Counter()
+    for r in rows:
+        k = f"{r['part']}/{r['code']}"
+        seen[k] += 1
+        yield f"clat/{p['year']}/list{p['list']}/{stem}/{k}" + (f"#{seen[k]}" if seen[k] > 1 else ""), {
+            "kind": "clat", "year": p["year"], "list": p["list"], "level": level, "program_file": program, "list_title": title,
+            "institute": inst, "source_url": CLAT + p["file"], **r}
+
+
+IMU = "https://www.imu.edu.in/imunew/uploads/files/admissions/"
+
+
+def do_imu(hub, s, p):
+    """One IMU CET allotment list. The file names candidates, so it is not uploaded: only counts and CET rank ranges per
+    programme & campus, allotted category and special-state seat become records."""
+    import subprocess
+    import tempfile
+    data, why = _fetch_pdf(hub, s, IMU + p["file"])
+    if data is None:
+        raise RuntimeError(why)
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(data); f.flush()
+        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, timeout=300, check=True).stdout
+    title, bad, groups = parse.imu(text)
+    hub.metric("rows_unread", bad)
+    if not groups:
+        raise Skip("no allotment rows read")
+    stem = p["file"].rsplit("/", 1)[-1].removesuffix(".pdf")
+    for g in groups:
+        k = "|".join(str(g.get(f) or "") for f in ("programme", "allotted_category", "special_state"))
+        yield f"imu/{p['year']}/{stem}/{hashlib.sha1(k.encode()).hexdigest()[:16]}", {
+            "kind": "imu", "year": p["year"], "level": p["level"], "round": p["round"], "list_title": title,
+            "source_url": IMU + p["file"], **g}
+
+
+def do_ipmat(hub, s, p):
+    """One IPMAT summary PDF (IIM Rohtak summary, IIM Indore RTI summary): cut-off marks and score ranges per category."""
+    import subprocess
+    import tempfile
+    data, why = _fetch_pdf(hub, s, p["url"])
+    if data is None:
+        raise RuntimeError(why)
+    hub.upload_many([(f"ipmat/{p['institute']}/{p['year']}/{p['url'].rsplit('/', 1)[-1].replace('%20', '_')}", data, "application/pdf")])
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(data); f.flush()
+        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, timeout=300, check=True).stdout
+    rows = parse.ipmat(text)
+    if not rows:
+        raise Skip("no cut-off table read")
+    for r in rows:
+        yield f"ipmat/{p['institute']}/{p['year']}/{r['table']}/{r['category']}", {
+            "kind": "ipmat", "institute": p["institute"], "year": p["year"], "source_url": p["url"], **r}
+
+
 # --- State counselling cut-off PDFs (KCET, KEAM, ACPC Gujarat, Gujarat UG medical, Bihar UGEAC / UGMAC): one PDF per item.
 STATE_PDF = {   # fmt -> (pdftotext mode, parser, the fields that name one seat group)
     "kcet": ("-bbox", parse.kcet, None),
@@ -529,6 +625,7 @@ STATE_PDF = {   # fmt -> (pdftotext mode, parser, the fields that name one seat 
     "gj-engg": ("-bbox", parse.gj_engg, ("institute", "course", "category", "exam")),
     "gj-med": ("-bbox", parse.gj_med, ("course", "label", "quota")),
     "bihar": ("-bbox", parse.bihar, ("institute", "course", "seat_type", "category")),
+    "mp-dte": ("-bbox", parse.mp_dte, ("institute", "branch", "inst_type", "fw", "category", "mp_domicile")),
 }
 
 
@@ -567,7 +664,7 @@ def do_state_pdf(hub, s, p):
         yield f"{p['board']}/{p['year']}/{p['round']}/{h}", r
 
 
-KINDS = {"state-pdf": do_state_pdf, "nic-orcr": do_nic_orcr, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+KINDS = {"ipmat": do_ipmat, "imu": do_imu, "clat": do_clat, "nic-json": do_nic_json, "state-pdf": do_state_pdf, "nic-orcr": do_nic_orcr, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

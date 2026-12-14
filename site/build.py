@@ -4,7 +4,7 @@ python3 -I site/build.py EXPORT_DIR OUT_DIR
 EXPORT_DIR holds aishe.tsv, naac.tsv, nirf.tsv (psql \\copy of record_id, data) and reddit-posts.tsv, reddit-comments.tsv.
 Joins: NAAC and NIRF on the AISHE code (exact). Reddit on names and short forms: an indicator, not a certain link.
 """
-import collections, json, pathlib, re, shutil, subprocess, sys
+import collections, html, json, pathlib, re, shutil, subprocess, sys
 
 SHARDS = 256
 ROLE = {"about": 0, "compare": 1, "mention": 2}
@@ -548,7 +548,25 @@ def build(exp, out):
                   "src": '<a href="https://bceceboard.bihar.gov.in/" rel="noopener">BCECE Board</a> opening and closing ranks. Category seats close on the category rank'},
         "ugmac": {"name": "UGMAC: Bihar MBBS and BDS", "state": "Bihar", "rank": "NEET all-India rank", "open": "UR", "cats": BR_C,
                   "src": '<a href="https://bceceboard.bihar.gov.in/" rel="noopener">BCECE Board</a> opening and closing ranks (stray rounds are not shown)'},
+        "mp": {"name": "MP DTE: Madhya Pradesh engineering", "state": "Madhya Pradesh", "rank": "JEE Main common rank (CRL)", "open": "UR",
+               "cats": {"UR": "Unreserved", "EWS": "EWS", "OBC": "OBC", "SC": "SC", "ST": "ST"},
+               "src": '<a href="https://dte.mponline.gov.in/" rel="noopener">DTE Madhya Pradesh</a> opening and closing ranks (JEE Main rounds; tuition fee waiver seats, special categories and the qualifying-exam round are not shown)'},
     }
+    # Other counselling, with their settings taken from the records: boards on the NIC counselling service (one exam per board and
+    # programme group), CLAT (cut-off rank tables of the NLU allotment lists), IMU CET (rank range per allotment list) and IPMAT.
+    GEN_EX = {}
+    NIC_SCORE = {"10501", "13801"}   # CCMT (GATE score) and CCMN close on a score: higher is better
+    NIC_HOME = {"113": "Chandigarh", "116": "Delhi", "129": "Uttar Pradesh", "130": "Uttar Pradesh", "131": "Uttar Pradesh", "146": "Uttar Pradesh",
+                "134": "West Bengal", "147": "Chhattisgarh", "148": "Chhattisgarh", "157": "Chhattisgarh"}   # state boards: where most of their institutes are
+    IMU_CAMPUS = {"CHE": "Chennai", "MUM": "Mumbai Port", "NVMUM": "Navi Mumbai", "KOL": "Kolkata", "VP": "Visakhapatnam", "CCN": "Kochi"}
+    IMU_PROG = {"BSC": "B.Sc. Nautical Science", "DNS": "Diploma in Nautical Science", "BTME": "B.Tech Marine Engineering",
+                "BTNAOE": "B.Tech Naval Architecture and Ocean Engineering", "BTNASB": "B.Tech Naval Architecture and Shipbuilding",
+                "MBAITLM": "MBA International Transportation and Logistics Management", "MBAPSM": "MBA Port and Shipping Management"}
+    CLAT_PROG = {"BALLB": "B.A. LL.B. (Hons.)", "BScLLB": "B.Sc. LL.B. (Hons.)", "BBALLB": "B.B.A. LL.B. (Hons.)", "BComLLB": "B.Com. LL.B. (Hons.)"}
+
+    def gen(ex, **cfg):
+        GEN_EX.setdefault(ex, {"state": "", "open": None, "cats": None, **cfg})
+        return ex
 
     def st_seats(d):   # one record -> (exam, institute, course, seat, female only, by category rank, close)
         b, r = d.get("board"), d.get("ranks") or {}
@@ -572,22 +590,77 @@ def build(exp, out):
             v = r.get("neet_close") if b == "ugmac" else r.get("ur_close") if ur else r.get("cat_close")
             if v:
                 yield b, (d["institute"],) * 2, d["course"], d["category"], fem, int(b == "ugeac" and not ur), v
+        elif b == "mp" and d.get("fw") == "N" and "Qualifying" not in (d.get("stage") or ""):
+            m = re.fullmatch(r"(UR|OBC|SC|ST|EWS)(?:/X/(OP|F))?(?: \(After Conversion\))?", d.get("category") or "")
+            if m:
+                yield "mp", (d["institute"],) * 2, d["branch"], m.group(1), int(m.group(2) == "F"), 0, d["closing_rank"]
+        elif d.get("kind") == "nic-json" and d.get("closing_rank") and not d.get("rank_rounded") and d.get("Category"):
+            pre = d["board_id"][:5]
+            name = re.sub(r"\s*-?\s*\b20\d\d(-\d\d)?\b|\s*\[[^\]]*CODE[^\]]*\]", "", d.get("board_name") or "")
+            name = re.sub(r"\s*-\s*Counselling$|,\s*Session$", "", name)
+            name = " ".join(name.split()).strip(" -") or pre
+            if pre[:3] in ("148", "157") and not re.search(r"Chhattisgarh|\bCG\b", name):   # "Master of Pharmacy (M. Pharmacy)"
+                name = f"Chhattisgarh: {name}"
+            ex = gen(f"nic-{pre}", name=name, rank="Score used by this counselling (higher is better)" if pre in NIC_SCORE else "Rank used by this counselling",
+                     score=pre in NIC_SCORE, home=NIC_HOME.get(pre[:3], ""), src=f'<a href="https://admissions.nic.in/" rel="noopener">{html.escape(name)}</a> opening and closing ranks (NIC counselling service)')
+            prog = d.get("ProgramName") or ""
+            course = " · ".join(x for x in (prog, d.get("StreamName") if d.get("StreamName") and d["StreamName"] not in prog else "",
+                                             d.get("QuotaName"), d.get("SeatTypeName"), d.get("groupName")) if x)
+            yield ex, (d["InstituteName"],) * 2, course, d["Category"], int("female" in (d.get("GenderName") or "").lower() and "male" not in d["GenderName"].lower().replace("female", "")), 0, d["closing_rank"]
+        elif d.get("kind") == "clat" and d.get("air_cutoff"):
+            ex = gen(f"clat-{d['level'].lower()}", name=f"CLAT {d['level']}: National Law Universities", rank="CLAT all-India rank (AIR)", open="General",
+                     src='<a href="https://consortiumofnlus.ac.in/" rel="noopener">Consortium of NLUs</a> allotment lists (cut-off rank tables)')
+            m = re.search(r"(BA|BSc|BBA|BCom)LLB", d.get("program_file") or "")
+            course = CLAT_PROG[m.group(1) + "LLB"] if m else "B.A. LL.B. (Hons.)" if d["level"] == "UG" else "LL.M."
+            seat = d["code"] + (" (horizontal)" if d["part"] == "horizontal" else "")
+            GEN_EX[ex].setdefault("labels", {})[seat] = d["reservation"] + (" (horizontal)" if d["part"] == "horizontal" else "")
+            yield ex, (d["institute"],) * 2, course, seat, 0, 0, d["air_cutoff"]
+        elif d.get("kind") == "imu" and d.get("allotted_category") and not d.get("special_state") and "_SS_" not in d.get("source_url", ""):
+            lv = d["level"]
+            ex = gen(f"imu-{lv.lower()}", name=f"IMU CET: Indian Maritime University {lv}", rank="IMU CET rank", open="UR", agg="max",
+                     src='<a href="https://www.imu.edu.in/" rel="noopener">Indian Maritime University</a> allotment lists (the highest rank allotted in each list)')
+            m = re.fullmatch(r"(BBA ?\(.+?\)) at (.+)", d["programme"])
+            code, campus = (m.group(1), m.group(2)) if m else d["programme"].rsplit("-", 1)
+            inst = f"Indian Maritime University, {IMU_CAMPUS.get(campus, campus)}"
+            yield ex, (inst,) * 2, IMU_PROG.get(code, code), d["allotted_category"], 0, 0, d["max_rank"]
+        elif d.get("kind") == "ipmat":
+            if d["table"] == "rohtak-cutoff":
+                ex = gen("ipmat-rohtak", name="IPMAT: IIM Rohtak (interview shortlist)", rank="IPMAT Rohtak marks", score=True, open="General",
+                         src='<a href="https://www.iimrohtak.ac.in/" rel="noopener">IIM Rohtak</a> IPM aptitude test summary (minimum marks for the interview shortlist)')
+                yield ex, ("IIM Rohtak",) * 2, "Integrated Programme in Management", d["category"], 0, 0, d["cutoff_marks"]
+            elif d["table"] == "indore-ats":
+                ex = gen("ipmat-indore", name="IPMAT: IIM Indore (aptitude test score)", rank="IPMAT Indore aptitude test score (ATS)", score=True, open="General",
+                         src='<a href="https://iimidr.ac.in/" rel="noopener">IIM Indore</a> RTI summary (lowest aptitude test score among candidates who met the sectional cut-offs)')
+                yield ex, ("IIM Indore",) * 2, "Integrated Programme in Management", d["category"], 0, 0, d["min_ats"]
 
     st_v = collections.defaultdict(dict)   # (exam, institute key, course, seat, female, catrank) -> {(year, round): close}
     st_name = {}   # (exam, institute key) -> the name in the latest list (KCET, KEAM and Gujarat medical key on the college code)
-    for k, d in sorted(rows(exp / "state-cutoffs.tsv"), key=lambda kd: (kd[1]["year"], kd[1]["round"])):
+    def rkey(d):   # the round's order inside its year
+        if d.get("kind") == "nic-json":
+            m = re.search(r"\d+", d.get("RoundName") or "")
+            return int(m.group()) if m else 50   # spot, special and upgrade rounds come after the numbered ones
+        return d.get("round") or d.get("list") or 1
+    recs = [(k, d | {"round": rkey(d)}) for f in ("state-cutoffs.tsv", "counselling.tsv") for k, d in rows(exp / f)]
+    for k, d in sorted(recs, key=lambda kd: (kd[1]["year"], kd[1]["round"])):
         for ex, (ik, inst), course, seat, fem, cr, v in st_seats(d):
             st_name[(ex, ik)] = " ".join(inst.split())
             st_v[(ex, ik, " ".join(course.split()), seat, fem, cr)][(d["year"], d["round"])] = v
     state = {"exams": {}, "inst": [], "course": [], "rows": {}}
     s_inst, s_course = {}, {}
-    for ex, cfg in ST_EX.items():
+    for ex, cfg in {**ST_EX, **GEN_EX}.items():
         keys = [k for k in st_v if k[0] == ex]
         if not keys:
             continue
+        if cfg["cats"] is None:   # the categories found, most seats first; "open" is the one every candidate can take
+            n = collections.Counter(k[3] for k in keys)
+            cfg["cats"] = {c: cfg.get("labels", {}).get(c, c) for c, _ in n.most_common()}
+            cfg["open"] = cfg["open"] or next((c for c in ("OPEN", "Open", "GEN", "General", "GN", "UR", "OP", "Unreserved") if c in n), None)
+            if cfg["open"] in cfg["cats"]:
+                cfg["cats"] = {cfg["open"]: cfg["cats"].pop(cfg["open"]), **cfg["cats"]}
         sy = max(y for k in keys for y, _ in st_v[k])
         names = sorted({st_name[(ex, k[1])] for k in keys if any(y == sy for y, _ in st_v[k])})
-        s_link, s_stats = link([{"id": n, "name": n, "addr": town_of(n), "state": cfg["state"]} for n in names], colleges, by_state)
+        st_of = lambda n: cfg["state"] or next((st for st in by_state if st and len(st) > 3 and re.search(rf"\b{re.escape(st)}\W*$", n.lower())), cfg.get("home", ""))   # "..., Coimbatore, Tamil Nadu", else the board's state
+        s_link, s_stats = link([{"id": n, "name": n, "addr": town_of(n), "state": st_of(n)} for n in names], colleges, by_state)
         out_rows = []
         for k in sorted(keys):
             v = st_v[k]
@@ -599,10 +672,12 @@ def build(exp, out):
             name = st_name[(ex, k[1])]
             if name not in s_inst:
                 s_inst[name] = len(s_inst); state["inst"].append([name, s_link.get(name, (None,))[0]])
-            out_rows.append([s_inst[name], s_course.setdefault(k[2], len(s_course)), k[3], k[4], k[5], v[(sy, last)],
+            close = max(x for (y, _), x in v.items() if y == sy) if cfg.get("agg") == "max" else v[(sy, last)]
+            out_rows.append([s_inst[name], s_course.setdefault(k[2], len(s_course)), k[3], k[4], k[5], close,
                              v[(sy, first)] if first != last else None, v[(sy - 1, prev)] if prev is not None else None])
         state["exams"][ex] = {"name": cfg["name"], "state": cfg["state"], "rank": cfg["rank"], "open": cfg["open"], "year": sy,
-                              "cats": list(cfg["cats"].items()), "src": cfg["src"]}
+                              "cats": list(cfg["cats"].items()), "src": cfg["src"], "fem": any(r[3] for r in out_rows),
+                              **({"score": True} if cfg.get("score") else {})}
         state["rows"][ex] = out_rows
         print(f"{ex} predictor: {len(out_rows)} seats of {len(names)} institutes, {sy}; {sum(1 for n in names if n in s_link)} linked; {dict(s_stats)}")
     state["course"] = list(s_course)
@@ -776,6 +851,12 @@ def build(exp, out):
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(STATIC, out)
+    more = "".join(f'<optgroup label="{lab}">' + "".join(f'<option value="{ex}" data-st>{html.escape(e["name"])}</option>'
+                                                       for ex, e in sorted(state["exams"].items(), key=lambda kv: kv[1]["name"].lower()) if ex.startswith(pre)) + "</optgroup>"
+                   for lab, pre in (("Other counselling boards", "nic-"), ("Law", "clat-"), ("Maritime", "imu-"), ("Management", "ipmat-"))
+                   if any(ex.startswith(pre) for ex in state["exams"]))
+    ph = out / "predict.html"
+    ph.write_text(ph.read_text().replace("<!--more-exams-->", more))
     (out / "data" / "c").mkdir(parents=True)
     dump = lambda p, o: p.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":")))
     dump(out / "data" / "search.json", search)

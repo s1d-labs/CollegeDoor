@@ -1,0 +1,10 @@
+                                                       First Provisional Admission list for UG (except BBA) Prgorammes
+ Sl CET                                                  Allotted      Allotted                 Choice     Choice
+              CET No              Name        Category                              Choice
+No. Rank                                                 Category   Programme &                  No. 1      No. 2
+                                                                       Campus
+1    1     IMUTEST000001   PERSON ONE         General       UR        BSC-NVMUM         1                  BSC-CHE
+2    2     IMUTEST000002   PERSON TWO         OBC-NCL       UR        BSC-CCN           1       BSC-CCN
+8    9     IMUTEST000003                      OBC-NCL       OBC       BSC-CCN           1       BSC-CCN     BSC-CHE
+9   40     IMUTEST000004   PERSON FOUR        SC            SC        BTME-KOL          2       BTME-MUM    BTME-KOL
+10  50     IMUTEST000005   PERSON FIVE        SC            SC     No   North Eastern StateBTME-KOL     1     BSC-NVMUM

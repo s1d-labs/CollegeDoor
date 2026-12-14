@@ -1,0 +1,6 @@
+                                                                            Second Allotment list for MBA Programmes for AY 2026-27
+         CET Application                                             Allotted          Allotted
+Sl. No                       Name                       Category                                  Choice Remarks        Choice_1
+         Rank Number                                                 Programme &       Category
+ 1         73 IMUTEST000001   PERSON ONE              SC          MBAITLM-CHE       UR             1     UPGRADED MBAITLM-CHE
+ 2         80 IMUTEST000002   PERSON TWO              General     MBAPSM-CHE        UR             1              MBAPSM-CHE
