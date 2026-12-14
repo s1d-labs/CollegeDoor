@@ -252,3 +252,64 @@ def test_nic_orcr():
     assert rid.startswith("wbjee/2026/r1/") and d["institute"] == "Cooch Behar Government Engineering College, Cooch Behar"
     assert (d["quota"], d["category"], d["opening_rank"], d["closing_rank"]) == ("Home State", "OBC", 13656, 15198)
     assert rows[-1][0].startswith("wbjee/2026/r3/") and rows[-1][1]["category"] == "Open (PwD)"
+
+
+def test_kcet():
+    label, seat, rows, bad = parse.kcet((PAGES / "kcet.bbox.html").read_text())
+    assert bad == 0 and label.startswith("THIRD ROUND") and "karnataka" in seat
+    code, college, course, ranks = rows[2]
+    assert code == "E001" and college.startswith("Univesity of Visvesvaraya College of Engineering") and course == "COMPUTER SCIENCE AND ENGINEERING"
+    assert ranks["1G"] == 9792.0 and ranks["2AG"] == 8990.0
+    assert rows[0][3]["1G"] == 7848.5   # a rank with a half point
+
+
+def test_keam():
+    phase, rows, bad = parse.keam((PAGES / "keam-mbbs.txt").read_text())
+    assert (phase, bad, [r["college_code"] for r in rows]) == ("Third Phase", 0, ["ALP", "CMC", "IDM", "KKM", "KLM"])
+    alp, cmc, idm, kkm = rows[:4]
+    assert alp["college"] == "T D Govt. Medical College, Alappuzha" and alp["ranks"]["SM"] == 857 and alp["ranks"]["SC"] == 10163
+    # other categories wrap above and below their row; a row with its own (IDM) takes none of them
+    assert (alp["ranks"]["PD"], alp["ranks"]["XS"], cmc["ranks"]["HR"], cmc["ranks"]["PI"]) == (39940, 1894, 28775, 3)
+    assert (idm["ranks"]["PT"], "DA" in idm["ranks"], kkm["ranks"]["DA"], kkm["ranks"]["PT"], kkm["ranks"]["XS"]) == (6, False, 7273, 1, 362)
+    phase, rows, bad = parse.keam((PAGES / "keam-engg.txt").read_text())
+    assert phase == "Second Phase" and bad == 0 and rows[1]["college"] == "College of Engineering,Thiruvananthapuram."
+    assert rows[0]["course"] == "Applied Electronics & Instrumentation" and rows[0]["ranks"]["SM"] == 9347
+
+
+def test_gj_engg():
+    title, rows, bad = parse.gj_engg((PAGES / "acpc-engg-2026.bbox.html").read_text())
+    assert bad == 0 and "2026-27 : First Round" in title
+    assert rows[0] == {"institute": "Dhirubhai Ambani University, Gandhinagar", "course": "HONS. IN ICT WITH MINOR IN COMPUTATIONAL SCIENCE (CS) - TFWS",
+                       "category": "TFWS", "exam": "GUJCET", "inst_type": "SFI", "rank": 22}
+    nirma = rows[6]   # three-line institute and program cells around one row line
+    assert nirma["institute"] == "INSTITUTE OF TECHNOLOGY, NIRMA UNIVERSITY OF SCIENCE & TECHNOLOGY, AHMEDABAD"
+    assert nirma["course"] == "COMPUTER SCIENCE & ENGINEERING - TFWS" and rows[7]["course"] == "ARTIFICIAL INTELLIGENCE(AI) AND MACHINE LEARNING - TFW"
+    title, rows, bad = parse.gj_engg((PAGES / "acpc-engg-2025.bbox.html").read_text())
+    ld = [r for r in rows if r["institute"] == "L.D.COLLEGE OF ENGINEERING, AHMEDABAD"]
+    assert bad == 0 and len(ld) == 18 and {r["course"] for r in ld} >= {"CHEMICAL ENGINEERING", "COMPUTER ENGINEERING"}
+    assert [(r["category"], r["exam"], r["rank"]) for r in ld if r["course"] == "COMPUTER ENGINEERING"] == [
+        ("EWS", "GUJCET", 845), ("GEN", "GUJCET", 646), ("GEN - PH", "GUJCET", 27772)]   # "GEN-PH" is one word in the PDF
+    assert [r["rank"] for r in ld if r["category"] == "ESM"] == [30841]   # ESM sits left of the category column
+
+
+def test_gj_med():
+    title, rows, bad = parse.gj_med((PAGES / "gj-med.bbox.html").read_text())
+    assert bad == 0 and title == "Institutewise Last Rank of UG-2025"
+    assert rows[0] == {"label": "AMED", "quota": "GQ", "institute": "B. J Medical College Ahmedabad", "course": "MEDICAL",
+                       "ranks": {"OPEN": 4016, "SC": 33374, "ST": 121702, "SEBC": 11603, "EWS": 7483}}
+    by = {(r["label"], r["quota"]): r["ranks"] for r in rows}
+    assert by[("SOLMED", "MQ")] == {} and by[("SOLMED", "NQ")] == {"OPEN": 624553}   # 0 and 99999 mean no admission
+
+
+def test_bihar():
+    title, rows, bad = parse.bihar((PAGES / "ugeac.bbox.html").read_text())
+    assert bad == 0 and "UGEAC-2026" in title
+    assert rows[0] == {"institute": "GOVT. ENGG. COLLEGE, GOPALGANJ", "course": "ELECTRICAL ENGINEERING", "seat_type": "Female",
+                       "category": "UR", "ranks": {"ur_open": 11882, "ur_close": 11882}}
+    assert rows[1]["ranks"] == {"cat_open": 64, "cat_close": 77}
+    title, rows, bad = parse.bihar((PAGES / "ugmac.bbox.html").read_text())
+    assert bad == 0 and title == "OPENING AND CLOSING RANK OF UGMAC-2026 ROUND-3"
+    assert rows[0]["ranks"] == {"neet_open": 15020, "neet_close": 18591, "cat_open": 136, "cat_close": 209}
+    buddha = [r for r in rows if r["institute"].startswith("BUDDHA")]   # the name wraps onto the line above the row
+    assert buddha[0]["institute"] == "BUDDHA HOSPITAL AND RESEARCH INSTITUTE, GAYA-DOBHI ROAD, NH- 22, KHARANTI MORE, GAYA-823004"
+    assert buddha[0]["ranks"] == {"neet_open": 522232, "neet_close": 1188632, "ur_open": 4108, "ur_close": 5598}

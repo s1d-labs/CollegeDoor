@@ -198,6 +198,52 @@ PROJECTS += [
     },
 ]
 
+# State counselling cut-off PDFs (links read from each board's page on 2026-12-14). round = order inside the year;
+# stage = the board's own name of it. Only the main rounds feed the predictor; stray / special rounds are kept as records.
+KEA = "https://cetonline.karnataka.gov.in/keawebentry456/ugcet{y}/PROF_CODE_E_{l}_{d}english.pdf"   # l: R = general, H = Hyderabad-Karnataka
+CEE = "https://cee.kerala.gov.in/keam{y}/list/lastrank/{f}"
+ACPC = "https://acpc.gujarat.gov.in/assets/uploads/media-uploader/"
+BCECE = "https://bceceboard.bihar.gov.in/pdf_Web/"
+STATE_PDFS = {
+    # final allotment lists only: the mock and provisional lists (2025 R2, 01082025; 2026 06072026, 13072026) are left out, and the
+    # 2026 third round list (04092026, provisional) answered HTTP 404 on 2026-12-14
+    "kcet": [{"fmt": "kcet", "year": y, "round": r, "stage": f"Round {r}", "list": l, "url": KEA.format(y=y, l=l, d=d)}
+             for y, ds in ((2025, ("R1", "30082025", "11092025")), (2026, ("15072026", "17082026")))
+             for r, d in enumerate(ds, 1) for l in ("R", "H")],
+    "keam": [{"fmt": "keam", "year": y, "round": r, "stage": st, "stream": m, "url": CEE.format(y=y, f=f)} for y, r, st, m, f in (
+        (2025, 1, "Phase 1", "engg", "p1_last_rank_final.pdf"), (2025, 2, "Phase 2", "engg", "last_rank_engg_p2_final.pdf"),
+        (2025, 1, "Phase 1", "med", "mbbs_lrank_final.pdf"), (2025, 2, "Phase 2", "med", "mbbs_lrank_p2_final.pdf"),
+        (2025, 3, "Phase 3", "med", "mbbs_lrank_p3_final2.pdf"),
+        (2026, 1, "Phase 1", "engg", "lastrank_p1.pdf"), (2026, 2, "Phase 2", "engg", "lastrank_engg_p2.pdf"),
+        (2026, 1, "Phase 1", "med", "lastrank_mmmd_p1.pdf"), (2026, 2, "Phase 2", "med", "lastrank_mmmd_p2.pdf"))],
+    "gujarat": [{"fmt": "gj-engg", "board": "acpc", "year": y, "round": r, "stage": st, "url": ACPC + f} for y, r, st, f in (
+        (2025, 3, "Round 3", "institute-wise-program-wise-last-rank1754053306.pdf"),
+        (2026, 1, "Round 1", "rank-wise-first-round-20261782316385.pdf"),
+        (2026, 2, "Round 2", "round-2-rank-wise-analysis1784033542.pdf"),
+        (2026, 3, "Round 3", "rankwise-be-r31784963764.pdf"))] +
+               [{"fmt": "gj-med", "board": "gjmed", "year": y, "round": r, "stage": st, "url": u} for y, r, st, u in (
+        (2024, 9, "Compiled", "http://medadmgujarat.ncode.in/web/ug2024/Compiled_Closure_UG_2024-25.pdf"),
+        (2025, 9, "Compiled", "http://medadmgujarat.ncode.in/web/ug2025/Compiled_Closure_UG_2025-26.pdf"))],
+        # 2026 has only per-round "last merit" lists of state merit numbers (no NEET rank), so it is not read yet
+    "bihar": [{"fmt": "bihar", "board": b, "year": 2026, "round": r, "stage": st, "url": BCECE + f} for b, r, st, f in (
+        ("ugeac", 1, "Round 1", "UGEAC26_OCR_R1.pdf"), ("ugeac", 2, "Rounds 1-2", "UGEAC26_OCR_R2.pdf"),
+        ("ugmac", 2, "Round 2", "UGMAC26_OCR_R2.pdf"), ("ugmac", 3, "Round 3", "UGMAC26_OCR_R3.pdf"),
+        ("ugmac", 4, "Stray round", "UGMAC26_OCR_R4.pdf"), ("ugmac", 5, "Special stray round", "UGMAC26_OCR_R5.pdf"))],
+}
+for _st, (_title, _target) in {
+        "kcet": ("Karnataka KEA UGCET: engineering cut-off ranks per college, course and category", "cetonline.karnataka.gov.in"),
+        "keam": ("Kerala CEE KEAM: last ranks per course, college and category (engineering, MBBS / BDS)", "cee.kerala.gov.in"),
+        "gujarat": ("Gujarat ACPC engineering last admitted ranks, and Gujarat UG medical last NEET ranks", "acpc.gujarat.gov.in"),
+        "bihar": ("Bihar BCECEB UGEAC / UGMAC opening and closing ranks", "bceceboard.bihar.gov.in")}.items():
+    PROJECTS.append({
+        "name": f"{FAMILY}-{_st}", "title": _title, "target": _target, "proxy": "IN", "probe": None,   # PDF files; no page to check
+        "reset_failed": True,   # a runner job that started before this kind existed fails its items with "unknown kind"
+        "unit_label": "cut-off list", "record_label": "seat group",
+        "items": [{"key": f"{it.get('board', _st)}-{it['year']}-r{it['round']}" + (f"-{it['list'].lower()}" if "list" in it else "")
+                   + (f"-{it['stream']}" if "stream" in it else ""),
+                   "payload": {"kind": "state-pdf", "board": _st, **it, "expected": 1000}} for it in STATE_PDFS[_st]],
+    })
+
 PROBES = [
     {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
     {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},
