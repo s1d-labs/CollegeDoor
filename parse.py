@@ -419,6 +419,7 @@ def naac_report(text):
 
 
 SITE_TOPICS = [   # first match wins; checked on the link text and the URL
+    ("aishe", r"\baishe\b.{0,40}(?:dcf|data[ _-]?capture|survey|form)|\bdcf\b"),
     ("naac", r"\bnaac\b|iqac|aqar|\bssr\b|self[ _-]?study|accreditation"),
     ("nirf", r"\bnirf\b"),
     ("disclosure", r"mandatory[ _-]?disclosure"),
@@ -436,6 +437,19 @@ _GEO = [   # (pattern, lat group, lon group, how); a pin ("!3d..!4d") is more ex
     (r"maps[^\"'\s<>]*?@(-?\d{1,2}\.\d{4,}),(-?\d{2,3}\.\d{4,})", 1, 2, "map link"),
     (r"\"latitude\"\s*:\s*\"?(-?\d{1,2}\.\d{4,})\"?\s*,\s*\"longitude\"\s*:\s*\"?(-?\d{2,3}\.\d{4,})", 1, 2, "schema.org"),
 ]
+
+
+def dcf_geo(text):
+    """AISHE Data Capture Format (the yearly return a college files, often posted on its site for NAAC) -> {"aishe_code", "lat",
+    "lon", "year"} or None. The college types its own coordinates; the code in the form makes the join exact.
+    Only these fields are read: the form also names officers with their phone numbers."""
+    code = re.search(r"AISHE\s*Code\s*:?\s*([CUS]-\d{3,6})", text or "")
+    lon = re.search(r"Longitude\s*\(in degree\)\s*:?\s*(\d{2,3}\.\d{3,})", text or "", re.I)
+    lat = re.search(r"Latitude\s*\(in degree\)\s*:?\s*(\d{1,2}\.\d{3,})", text or "", re.I)
+    if not (code and lon and lat) or not (6 < float(lat.group(1)) < 38 and 68 < float(lon.group(1)) < 98):
+        return None
+    year = re.search(r"Survey\s*Year\s*:?\s*(\d{4})", text)
+    return {"aishe_code": code.group(1), "lat": float(lat.group(1)), "lon": float(lon.group(1)), "year": year and int(year.group(1))}
 
 
 def site_geo(text):

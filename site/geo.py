@@ -64,9 +64,15 @@ def districts(geo):
     return out
 
 
+GENERIC = {"college", "collage", "colllege", "degree", "digree", "govt", "government", "mahavidyalaya", "mahavidyalay", "mahavidhyalaya",
+           "institute", "the", "and", "for", "women", "girls", "iti", "industrial", "training", "private", "pvt", "polytechnic", "law",
+           "education", "arts", "science", "commerce", "model", "post", "graduate", "college's"}
+
+
 def match(geo, exp):
     colleges = {k: {"name": build.tidy(d.get("name")), "state": (d.get("stateName") or "").strip(), "district": build.tidy(d.get("districtName")),
-                    "university": build.tidy(d.get("universityName")), "address": build.tidy(d.get("address1"))}
+                    "university": build.tidy(d.get("universityName")), "address": build.tidy(d.get("address1")),
+                    "web": build.website(d.get("webSite"))}
                 for k, d in build.rows(exp / "aishe.tsv", required=True) if d["kind"] != "aishe-programs"}
     found = {}
     for r in csv.DictReader((geo / "wikidata.csv").read_text().replace("\r", "").splitlines()):
@@ -91,6 +97,35 @@ def match(geo, exp):
                       or process.extractOne(dn, list(osm_d[sk]), scorer=fuzz.ratio, processor=lambda x: re.sub(r"[^a-z]", "", x.lower()), score_cutoff=85))   # "Bara Banki"
         if hit:
             centre[(s, dn0)] = osm_d[sk][hit[0]]
+    # the college's own website: a Google Maps embed or link on its home or contact page (collegedoor-sites, site-geo).
+    # A site of more than 3 colleges is a university's or a trust's: its map is not each college's campus.
+    root = lambda w: re.sub(r"(?i)^https?://(www\.)?", "", w or "").rstrip("/").lower()
+    by_site = collections.defaultdict(list)
+    for c, col in colleges.items():
+        if col["web"]:
+            by_site[root(col["web"])].append(c)
+    # AISHE returns (DCF PDFs) that colleges post on their sites: coordinates the college typed, joined on the code in the form
+    dcf = {}
+    for k, d in build.rows(exp / "sites.tsv"):
+        if d.get("kind") == "aishe-dcf" and d["aishe_code"] in colleges and (d.get("year") or 0) >= (dcf.get(d["aishe_code"], {}).get("year") or 0):
+            dcf[d["aishe_code"]] = d
+    n_dcf = 0
+    for c, d in dcf.items():
+        kc = (colleges[c]["state"].replace("The ", "").lower(), colleges[c]["district"].lower())
+        if c not in found and (kc not in centre or kmh((d["lat"], d["lon"]), centre[kc]) <= 60):   # a typo puts a point far away
+            found[c] = (d["lat"], d["lon"], "aishe"); n_dcf += 1
+    print(f"aishe returns: {n_dcf} of {len(dcf)}")
+    n_site = 0
+    for k, d in build.rows(exp / "sites.tsv"):
+        g = d.get("geo")
+        if not g or d.get("kind") not in ("college-site", "site-geo"):
+            continue
+        group = by_site.get(root(d.get("url")), [d["aishe_code"]])
+        for c in group if len(group) <= 3 else []:
+            kc = (colleges[c]["state"].replace("The ", "").lower(), colleges[c]["district"].lower()) if c in colleges else None
+            if c in colleges and c not in found and (kc not in centre or kmh((g["lat"], g["lon"]), centre[kc]) <= 60):
+                found[c] = (g["lat"], g["lon"], "site"); n_site += 1
+    print(f"college websites: {n_site}")
     # each OSM place: its name among the colleges of the 3 AISHE districts with the nearest centres (a place near a border)
     keys = list(centre)
     near3 = lambda lat, lon: sorted(keys, key=lambda k: (centre[k][0] - lat) ** 2 + ((centre[k][1] - lon) * 0.9) ** 2)[:3]
@@ -114,6 +149,32 @@ def match(geo, exp):
         if c not in found:
             found[c] = (*at[i], "osm"); n_osm += 1
     print(f"osm places {len(entries)}: {dict(stats)}")
+    # PMGSY-III rural facility survey (NRIDA, field GPS, 2020-24): "Degree College" and "ITI" points with the facility name.
+    # Exported from the hub project pmgsy-reports-facilities (another family's records; read only).
+    n_pm, pm = 0, geo / "pmgsy-colleges.tsv"
+    if pm.exists():
+        ents = []
+        for line in pm.open():
+            rid, st, dist, block, cat, name, hab, addr, lat, lon, _ = line.rstrip("\n").split("\t")
+            try:
+                lat, lon = float(lat), float(lon)
+            except ValueError:
+                continue
+            proper = set(re.findall(r"[a-z]{3,}", name.lower())) - GENERIC
+            if not (6 < lat < 38 and 68 < lon < 98) or not proper:   # "college", "Govt Degree College": no name to join on
+                continue
+            ks = tuple(near3(lat, lon))
+            pk = "|".join("/".join(k) for k in ks)
+            if pk not in pools:
+                pools[pk] = [c for k in ks for c in by_sd[k]]
+            ents.append({"id": rid, "name": name, "addr": f"{hab}, {block}, {addr}, Dist. {dist}", "state": pk, "at": (lat, lon)})
+        pat = {x["id"]: x["at"] for x in ents}
+        got, stats = build.link(ents, colleges, {k.lower(): v for k, v in pools.items()})
+        for i, (c, how) in got.items():
+            k = (colleges[c]["state"].replace("The ", "").lower(), colleges[c]["district"].lower())
+            if c not in found and (k not in centre or kmh(pat[i], centre[k]) <= 80):   # a point far outside the college's district is a namesake
+                found[c] = (*pat[i], "pmgsy"); n_pm += 1
+        print(f"pmgsy points {len(ents)}: {dict(stats)}; placed {n_pm}")
     # town step: the place names in the AISHE name ("..., Bayana") and address, looked up in GeoNames near the district centre
     norm = lambda x: re.sub(r"[^a-z]", "", (x or "").lower())
     gn = collections.defaultdict(list)
@@ -157,7 +218,7 @@ def match(geo, exp):
     with open(exp / "geo.tsv", "w") as f:
         for c, (lat, lon, how) in sorted(found.items()):
             f.write(f"{c}\t{lat:.6f}\t{lon:.6f}\t{how}\n")
-    print(f"geo: {len(found)} of {len(colleges)}: wikidata {sum(1 for v in found.values() if v[2] == 'wikidata')}, osm {n_osm}, town {n_town}, district {n_dist}")
+    print(f"geo: {len(found)} of {len(colleges)}: wikidata {sum(1 for v in found.values() if v[2] == 'wikidata')}, aishe {n_dcf}, site {n_site}, osm {n_osm}, pmgsy {n_pm}, town {n_town}, district {n_dist}")
 
 
 if __name__ == "__main__":
