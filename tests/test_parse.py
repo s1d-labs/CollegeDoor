@@ -189,3 +189,13 @@ def test_pci():
     rows = dict(parse.pci(page("pci-degree.json"), "degree"))
     dec = rows["degree/PCI-35"]["decisions"][0]
     assert (dec["course"], dec["intake"], dec["sessions"]) == ("B.Pharm", 100, ["2026-2027"])
+
+
+def test_site_geo():
+    embed = '<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3889.1!2d80.2337!3d12.9915!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMTLCsDU5JzI5LjQiTiA4MMKwMTQnMDEuMyJF!5e0!3m2!1sen!2sin!4v1">'
+    assert parse.site_geo(embed) == {"lat": 12.9915, "lon": 80.2337, "how": "map embed"}
+    pin = '<iframe src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d1000!2d77.1!3d28.5!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0:0x1!2sX!3d28.54449!4d77.19260!5e0">'
+    assert parse.site_geo(pin)["how"] == "map pin" and parse.site_geo(pin)["lat"] == 28.54449
+    assert parse.site_geo('<a href="https://maps.google.com/?q=22.5726,88.3639&amp;z=15">map</a>')["lon"] == 88.3639
+    assert parse.site_geo('{"@type": "GeoCoordinates", "latitude": "19.0760", "longitude": "72.8777"}')["how"] == "schema.org"
+    assert parse.site_geo('!2d-0.1278!3d51.5074') is None and parse.site_geo("<p>no map</p>") is None   # London is not in India
