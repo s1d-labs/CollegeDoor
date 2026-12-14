@@ -391,6 +391,28 @@ def build(exp, out):
     print(f"josaa: {len(jcode) - len(miss)} of {len(jcode)} institutes matched; not matched: {miss}")
     (out.parent / "josaa-matches.tsv").write_text("".join(f"{i}\t{c}\t{colleges[c]['name']}\n" for i, c in sorted(jcode.items()) if c))
 
+    # College predictor (predict.html): every JoSAA seat of the latest year with its last-round closing rank, round 1 of that year
+    # and the last round of the year before. "P" ranks are from the preparatory list and are left out.
+    jr = collections.defaultdict(dict)   # (inst, prog, quota, seat, gender) -> {(year, round): rank}
+    for k, d in rows(exp / "josaa.tsv"):
+        if re.fullmatch(r"\d+", d.get("closing_rank") or "") and d["gender"] != "NA":
+            jr[(d["institute"], d["program"], d["quota"], d["seat_type"], d["gender"][0])][(d["year"], d["round"])] = int(d["closing_rank"])
+    py = max((y for v in jr.values() for y, _ in v), default=None)
+    inst_i, prog_i, prows = {}, {}, []
+    for (inst, prog, quota, seat, g), v in sorted(jr.items()):
+        last = max((r for y, r in v if y == py), default=None)
+        if last is None:
+            continue
+        prev = max((r for y, r in v if y == py - 1), default=None)
+        if inst not in inst_i:
+            c = jcode.get(inst)
+            inst_i[inst] = [len(inst_i), inst, c, colleges[c]["state"] if c else "",
+                            "adv" if re.match(r"Indian Institute of Technology\b", inst) else "main"]
+        prog_i.setdefault(prog, len(prog_i))
+        prows.append([inst_i[inst][0], prog_i[prog], quota, seat, g, v[(py, last)], last, v.get((py, 1)), v.get((py - 1, prev)) if prev else None])
+    predict = {"year": py, "inst": [x[1:] for x in sorted(inst_i.values())], "prog": list(prog_i), "rows": prows}
+    print(f"predictor: {len(prows)} seats of {len(inst_i)} institutes, {py}")
+
     # NMC: MBBS seats and PG courses of medical colleges, matched by name inside the state (indicator).
     nmc_ug, nmc_pg = {}, collections.defaultdict(list)
     nmc_rows = list(rows(exp / "nmc.tsv"))
@@ -559,6 +581,23 @@ def build(exp, out):
     (out / "data" / "c").mkdir(parents=True)
     dump = lambda p, o: p.write_text(json.dumps(o, ensure_ascii=False, separators=(",", ":")))
     dump(out / "data" / "search.json", search)
+    # JEE Main marks -> percentile tiers per shift: from AdityaOnam/jee-percentile-predictor (MIT, site/vendor/...), which compiled
+    # them from coaching-institute and community sheets (sources.json). NTA does not publish marks against percentile.
+    vend = pathlib.Path(__file__).parent / "vendor" / "jee-percentile-predictor"
+    pct = {"sessions": [], "sources": {x["id"]: {k: x.get(k) for k in ("title", "url", "reliability")} for x in json.loads((vend / "sources.json").read_text())}}
+    for f in sorted(vend.glob("jee-main-*-percentiles.json"), reverse=True):
+        d = json.loads(f.read_text())
+        pct["sessions"].append({"label": f'{d["session"]} {d["year"]}', "shifts": [
+            {"id": x["shift_id"], "date": x["date"], "time": x.get("session_time"), "src": re.sub(r"^src-0", "src-p0", x.get("source_id") or ""),   # the 2026 file writes src-0001 for src-p0001
+             "curve": sorted([c["percentile"], c["raw_score"]] for c in x["percentile_curve"])} for x in d["shifts"]]})
+    # April 2026: real marks per shift from AlphaJEE research (aggregate table, used with their permission; site/vendor/alphajee)
+    aj = json.loads((pathlib.Path(__file__).parent / "vendor" / "alphajee" / "jee-main-2026-april.json").read_text())
+    pct["sources"]["alphajee"] = {"title": aj["title"], "url": aj["url"], "reliability": "used with permission"}
+    pct["sessions"].insert(0, {"label": "April 2026", "shifts": [
+        {"id": k, "date": f"2026-04-{int(k.split('s')[0]):02d}", "time": ("Morning", "Evening")[k.endswith("s2")], "src": "alphajee",
+         "curve": sorted([float(q), m] for q, m in v.items())} for k, v in sorted(aj["shifts"].items(), key=lambda kv: int(kv[0].split("s")[0]) * 10 + int(kv[0][-1]))]})
+    dump(out / "data" / "percentile.json", pct)
+    dump(out / "data" / "predict.json", predict)
     dump(out / "data" / "boards.json", json.loads(BOARDS.read_text()) if BOARDS.exists() else {})
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
     n_reddit = len({v["id"] for vs in voices.values() for v in vs})

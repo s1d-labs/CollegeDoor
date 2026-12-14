@@ -98,6 +98,7 @@ What the build does:
 - NAAC and NIRF join on the AISHE code: an exact link.
 - Reddit posts join on names and short forms: an indicator, not a certain link. An alias that fits two colleges is not used.
   Short all-caps forms (VIT, DTU) match only in capitals. The links go to `ws_trideep.collegedoor_reddit_links`.
+- `predict.html`: a JoSAA college predictor and a JEE Main marks-to-percentile tool. Sources and credits: docs/SOURCE.md section 11.
 - Output: three pages, `data/search.json` (8.4 MB) and 256 shard files with the college details.
 
 ## Not done

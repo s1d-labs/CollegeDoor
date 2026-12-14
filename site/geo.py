@@ -109,12 +109,36 @@ def match(geo, exp):
     for k, d in build.rows(exp / "sites.tsv"):
         if d.get("kind") == "aishe-dcf" and d["aishe_code"] in colleges and (d.get("year") or 0) >= (dcf.get(d["aishe_code"], {}).get("year") or 0):
             dcf[d["aishe_code"]] = d
+    # AISHE 2015-16 "Basic Information" (data.gov.in, Government Open Data License - India): the point each institution typed.
+    # Many are defaults: whole degrees ("22.00002, 78.00001"), points outside India, one point for many colleges. Kept only when
+    # the point is within 40 km of the college's district centre, not shared by 3 or more institutions, and the 2015 name agrees.
+    a15, a15dir = {}, geo / "aishe-2015"
+    for f, fmt, col in (("C-2015-basic.csv", "C-{}", "college_institution"), ("S-2015-basic.csv", "S-{}", "name"), ("U-2015-basic.csv", "U-{:04d}", "university")):
+        if not (a15dir / f).exists():
+            continue
+        for r in csv.DictReader((a15dir / f).open(encoding="utf-8", errors="replace")):
+            try:
+                c, lat, lon = fmt.format(int(r["id"])), float(r["latitude"]), float(r["longitude"])
+            except (ValueError, KeyError):
+                continue
+            if c in colleges and 6 < lat < 38 and 68 < lon < 98 and min(abs(lat - round(lat)), abs(lon - round(lon))) > 0.001:
+                a15[c] = (lat, lon, r.get(col) or "")
+    shared, a15ok = collections.Counter((round(v[0], 4), round(v[1], 4)) for v in a15.values()), {}
+    for c, (lat, lon, nm) in a15.items():
+        kc = (colleges[c]["state"].replace("The ", "").lower(), colleges[c]["district"].lower())
+        if (c not in found and shared[(round(lat, 4), round(lon, 4))] < 3 and kc in centre and kmh((lat, lon), centre[kc]) <= 40
+                and (not nm or fuzz.token_set_ratio(nm.lower(), colleges[c]["name"].lower()) >= 60)):
+            a15ok[c] = (lat, lon)
     n_dcf = 0
     for c, d in dcf.items():
         kc = (colleges[c]["state"].replace("The ", "").lower(), colleges[c]["district"].lower())
         if c not in found and (kc not in centre or kmh((d["lat"], d["lon"]), centre[kc]) <= 60):   # a typo puts a point far away
             found[c] = (d["lat"], d["lon"], "aishe"); n_dcf += 1
-    print(f"aishe returns: {n_dcf} of {len(dcf)}")
+    n_a15 = 0   # after the DCF PDFs (newer); measured against Wikidata: median 3.2 km, 35% within 1 km (2,546 colleges with both)
+    for c, at in a15ok.items():
+        if c not in found:
+            found[c] = (*at, "2015"); n_a15 += 1
+    print(f"aishe returns: {n_dcf} of {len(dcf)}; aishe 2015-16: {n_a15} ({len(a15)} points in India)")
     n_site = 0
     for k, d in build.rows(exp / "sites.tsv"):
         g = d.get("geo")
@@ -218,7 +242,7 @@ def match(geo, exp):
     with open(exp / "geo.tsv", "w") as f:
         for c, (lat, lon, how) in sorted(found.items()):
             f.write(f"{c}\t{lat:.6f}\t{lon:.6f}\t{how}\n")
-    print(f"geo: {len(found)} of {len(colleges)}: wikidata {sum(1 for v in found.values() if v[2] == 'wikidata')}, aishe {n_dcf}, site {n_site}, osm {n_osm}, pmgsy {n_pm}, town {n_town}, district {n_dist}")
+    print(f"geo: {len(found)} of {len(colleges)}: wikidata {sum(1 for v in found.values() if v[2] == 'wikidata')}, aishe {n_dcf}, aishe-2015 {n_a15}, site {n_site}, osm {n_osm}, pmgsy {n_pm}, town {n_town}, district {n_dist}")
 
 
 if __name__ == "__main__":

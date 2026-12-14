@@ -367,3 +367,13 @@ svg.spark circle { fill: var(--crimson); }
 .maplibregl-popup-content .pp { display: block; color: var(--ink-2); margin-bottom: 6px; }
 .maplibregl-popup-content .tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .hits .p b { color: var(--crimson); }
+
+/* college predictor */
+.pform { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px 16px; align-items: end; margin: 8px 0 14px; }
+.pform label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; color: var(--ink-2); }
+.pform label.chk { flex-direction: row; align-items: center; gap: 8px; }
+.pform input[type=number], .pform input[type=search], .pform select { font: inherit; padding: 8px 10px; border: 1px solid var(--rule-2); border-radius: 8px; background: #fff; color: inherit; min-width: 0; }
+.chance { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+.chance.likely { background: #E3F1E6; color: #1E5B2C; } .chance.possible { background: #FBF0D9; color: #7A5200; } .chance.stretch { background: #F6E3E5; color: #7E1426; }
+.pform label[hidden] { display: none; }
+.pct { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--rule); }

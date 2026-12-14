@@ -24,13 +24,13 @@ function chrome() {
     ${page !== "home" && page !== "search" ? `<form class="search mini" id="find" role="search" action="search.html"><label for="q" class="sr">Search colleges</label>
       <div class="box"><input id="q" name="q" type="search" autocomplete="off" placeholder="Search another college"><button>Search</button></div><ul class="results" role="listbox"></ul></form>` : ""}
     <nav aria-label="Main"><a class="keep" href="search.html">Find a college</a><a href="index.html#where">States</a><a href="index.html#ranked">Rankings</a>
-      <a href="search.html?jo=1">JoSAA</a><a href="search.html?med=1">Medical</a><a href="map.html">Map</a><a href="index.html#guides">Guides</a></nav></div>`;
+      <a href="search.html?jo=1">JoSAA</a><a href="search.html?med=1">Medical</a><a href="map.html">Map</a><a href="predict.html">Predictor</a><a href="index.html#guides">Guides</a></nav></div>`;
   $("#foot").innerHTML = `<p class="top">Built by s1d labs from public government records</p>
     <div class="wrap cols">
       <div><a class="logo" href="index.html">${LOGO}<span><b>college<i>door</i></b><small>read · compare · choose</small></span></a>
         <p style="margin:14px 0 0;max-width:30ch">Every college's official record in plain words, with what students say about it.</p></div>
       <div><h4>Find</h4><ul><li><a href="search.html">Search colleges</a></li><li><a href="index.html#where">Browse by state</a></li><li><a href="index.html#ranked">NIRF ranking</a></li>
-        <li><a href="search.html?jo=1">JoSAA colleges</a></li><li><a href="search.html?med=1">Medical colleges</a></li><li><a href="map.html">Map of colleges</a></li></ul></div>
+        <li><a href="search.html?jo=1">JoSAA colleges</a></li><li><a href="search.html?med=1">Medical colleges</a></li><li><a href="map.html">Map of colleges</a></li><li><a href="predict.html">College predictor</a></li></ul></div>
       <div><h4>Read</h4><ul><li><a href="index.html#how">How to read a page</a></li><li><a href="index.html#guides">Before you choose</a></li></ul></div>
       <div><h4>Sources</h4><ul><li><a href="https://aishe.gov.in/" rel="noopener">AISHE</a></li><li><a href="https://www.naac.gov.in/" rel="noopener">NAAC</a></li>
         <li><a href="https://www.nirfindia.org/" rel="noopener">NIRF</a></li><li><a href="https://josaa.nic.in/" rel="noopener">JoSAA</a></li><li><a href="https://www.nmc.org.in/" rel="noopener">NMC</a></li><li><a href="https://www.pci.gov.in/" rel="noopener">PCI</a></li>
@@ -75,7 +75,7 @@ const INI = "Institute of National Importance";
 const weight = r => ({ B: 1.6, U: 1.6, F: 1.35 }[r[R.ugc]] || (r[R.type] === INI ? 1.6 : 1)) * (r[R.nirf] ? 1.5 : 1) * (r[R.grade] ? 1.15 : 1);
 const kmTo = (a, b) => 6371 * Math.hypot((b[0] - a[0]) * Math.PI / 180, (b[1] - a[1]) * Math.PI / 180 * Math.cos((a[0] + b[0]) * Math.PI / 360));
 const whereAmI = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]), no, { timeout: 15000 }) : no(new Error("no location in this browser")));
-const HOW = { w: "exact place (Wikidata, by AISHE code)", o: "OpenStreetMap place with the same name in the district", p: "point taken on the ground for the rural roads survey (PMGSY), joined by name", s: "map on the college's own website", a: "coordinates the college gave in its AISHE return", t: "the town or village in its name or address (GeoNames): right to the town, not the campus", d: "centre of the district (the exact place is not known)" };
+const HOW = { w: "exact place (Wikidata, by AISHE code)", o: "OpenStreetMap place with the same name in the district", p: "point taken on the ground for the rural roads survey (PMGSY), joined by name", s: "map on the college's own website", a: "coordinates the college gave in its AISHE return", 2: "the point the college gave AISHE in 2015-16 (it typed it; often right, sometimes a few kilometres off)", t: "the town or village in its name or address (GeoNames): right to the town, not the campus", d: "centre of the district (the exact place is not known)" };
 const tags = r => `${r[R.grade] ? `<span class="tag naac">NAAC ${esc(r[R.grade])}</span>` : ""}${r[R.nirf] ? `<span class="tag nirf">NIRF ${esc(r[R.nirf])}</span>` : ""}${r[R.jo] ? `<span class="tag jo">JoSAA</span>` : ""}${r[R.med] ? `<span class="tag med">MBBS</span>` : ""}${r[R.ugc] ? `<span class="tag ugc">${{ B: "UGC 2(f) 12B", F: "UGC 2(f)", U: "UGC list" }[r[R.ugc]]}</span>` : ""}`;
 const where = r => [r[R.district], r[R.state]].filter(Boolean).join(", ");
 function wireSearch(form) {
@@ -190,7 +190,7 @@ async function map() {
     return { type: "FeatureCollection", features: Object.values(m).map(x => ({ type: "Feature", properties: { n: x.n, d: x.d }, geometry: { type: "Point", coordinates: [x.lon, x.lat] } })) }; };
   const nE = () => rows.filter(r => r[R.lat] != null && r[R.how] !== "d").length, nD = rows.filter(r => r[R.how] === "d").length;
   const nH = h => fmt(rows.filter(r => r[R.how] === h).length);
-  $("#mnote").innerHTML = `Dark dots: the college's own place, ${nH("w")} from Wikidata (joined on the AISHE code) and ${nH("o")} from OpenStreetMap (joined by name inside the district: an indicator). Light dots: ${nH("t")} colleges placed at the town or village their AISHE name or address gives (GeoNames); the campus can be some kilometres away, and a village not found falls back to a town in the address. Hollow circles: ${fmt(nD)} colleges counted at the centre of their district, because no place in their record was found. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors; tiles by <a href="https://openfreemap.org/" rel="noopener">OpenFreeMap</a>.`;
+  $("#mnote").innerHTML = `Dark dots: the college's own place: ${nH("w")} from Wikidata and ${nH("a")} from the AISHE return the college posts (both joined on the AISHE code), ${nH("s")} from the map on the college's website, ${nH("p")} from the rural roads survey (PMGSY) and ${nH("o")} from OpenStreetMap (these two joined by name inside the district: an indicator). Light dots: ${nH("2")} points the college gave AISHE in 2015-16 (it typed them; often right, sometimes a few kilometres off) and ${nH("t")} colleges placed at the town or village of their name or address (GeoNames). Hollow circles: ${fmt(nD)} colleges counted at the centre of their district, because no place was found. Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a> contributors; tiles by <a href="https://openfreemap.org/" rel="noopener">OpenFreeMap</a>.`;
   const m = new maplibregl.Map({ container: "map", style: "https://tiles.openfreemap.org/styles/positron", center: [79, 22.5], zoom: 3.9, minZoom: 3, maxBounds: [[60, 4], [100, 38]], attributionControl: { compact: true } });
   m.addControl(new maplibregl.NavigationControl({ showCompass: false }));
   const pop = (i, at) => { const r = rows[i]; new maplibregl.Popup({ maxWidth: "300px" }).setLngLat(at || [r[R.lon], r[R.lat]])
@@ -201,7 +201,7 @@ async function map() {
     m.addLayer({ id: "dist", type: "circle", source: "d", paint: { "circle-radius": ["interpolate", ["linear"], ["get", "n"], 1, 4, 100, 12, 1000, 24], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#7E1426", "circle-stroke-width": 1.2, "circle-stroke-opacity": .55 } });
     m.addLayer({ id: "cl", type: "circle", source: "c", filter: ["has", "point_count"], paint: { "circle-color": ["step", ["get", "point_count"], "#D9808C", 50, "#B83A4D", 500, "#7E1426"], "circle-radius": ["step", ["get", "point_count"], 13, 50, 18, 500, 25], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
     m.addLayer({ id: "cn", type: "symbol", source: "c", filter: ["has", "point_count"], layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": ["Noto Sans Bold"], "text-size": 12 }, paint: { "text-color": "#fff" } });
-    m.addLayer({ id: "pt", type: "circle", source: "c", filter: ["!", ["has", "point_count"]], paint: { "circle-color": ["match", ["get", "h"], "t", "#D9808C", "#A51C30"], "circle-radius": ["match", ["get", "h"], "t", 4.5, 5.5], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+    m.addLayer({ id: "pt", type: "circle", source: "c", filter: ["!", ["has", "point_count"]], paint: { "circle-color": ["match", ["get", "h"], ["t", "2"], "#D9808C", "#A51C30"], "circle-radius": ["match", ["get", "h"], ["t", "2"], 4.5, 5.5], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
     m.on("click", "cl", e => { const f = e.features[0]; m.getSource("c").getClusterExpansionZoom(f.properties.cluster_id).then(z => m.easeTo({ center: f.geometry.coordinates, zoom: z })); });
     m.on("click", "pt", e => pop(e.features[0].properties.i));
     m.on("click", "dist", e => { const p = e.features[0].properties; new maplibregl.Popup().setLngLat(e.lngLat).setHTML(`<span class="pn">${fmt(p.n)} colleges in ${esc(p.d)}</span><span class="pp">Placed at the district centre: the exact place is not known.</span><a href="search.html?q=${encodeURIComponent(p.d)}">List them</a>`).addTo(m); });
@@ -250,7 +250,7 @@ async function search() {
   const more = () => {
     const part = list.slice(shown, shown + 50);
     $("#hits").insertAdjacentHTML("beforeend", part.map(h => { const r = h.r; return `<li><a href="${link(r[R.code])}"><span class="n">${esc(r[R.name])}</span>
-      <span class="p">${h.k != null && h.k < Infinity ? `<b>${"dt".includes(h.r[R.how]) ? "about " : ""}${h.k.toFixed(1)} km</b> · ` : ""}${esc(where(r))} · ${esc(r[R.type])}${r[R.univ] ? ` · ${esc(r[R.univ])}` : ""} · ${esc(r[R.code])}</span>${why(h)}<span class="tags">${tags(r)}</span></a></li>`; }).join(""));
+      <span class="p">${h.k != null && h.k < Infinity ? `<b>${"dt2".includes(h.r[R.how]) ? "about " : ""}${h.k.toFixed(1)} km</b> · ` : ""}${esc(where(r))} · ${esc(r[R.type])}${r[R.univ] ? ` · ${esc(r[R.univ])}` : ""} · ${esc(r[R.code])}</span>${why(h)}<span class="tags">${tags(r)}</span></a></li>`; }).join(""));
     shown += part.length;
     $("#more").innerHTML = shown < list.length ? `<button class="btn" id="mb">Show 50 more of ${fmt(list.length - shown)}</button>` : "";
     $("#mb")?.addEventListener("click", more);
@@ -593,4 +593,89 @@ async function state() {
 }
 
 chrome();
-({ home, college, state, search, map })[document.body.dataset.page]?.().catch(e => { console.error(e); $("main").insertAdjacentHTML("beforeend", `<p class="wrap empty">The data did not load: ${esc(e.message)}. Reload the page.</p>`); });
+// College predictor: JoSAA closing ranks of the latest year (predict.json, built by site/build.py from the JoSAA archive).
+// IIT seats close on JEE Advanced ranks, the others on JEE Main ranks; OPEN seats on the common rank, category seats on the category rank.
+const QSTATE = { GO: "Goa", JK: "Jammu and Kashmir", LA: "Ladakh", AP: "Andhra Pradesh" };   // shortcut: special quotas by state only; the real rules add domicile details
+async function predict() {
+  const stop = loading($("#pout"), "Loading last year's closing ranks");
+  const [P, states] = await Promise.all([getJSON("data/predict.json"), getJSON("data/states.json")]).finally(stop);
+  $("#pstate").insertAdjacentHTML("beforeend", Object.keys(states).sort().map(s => `<option>${esc(s)}</option>`).join(""));
+  $("#pnote").innerHTML = `JoSAA ${P.year}: closing rank of the last round for each seat, with round 1 of ${P.year} and the last round of ${P.year - 1} for comparison. Source: <a href="https://josaa.nic.in/" rel="noopener">JoSAA</a> opening and closing ranks. Closing ranks move every year: this shows last year, it does not promise a seat.`;
+  const cat = $("#pcat"), catl = $("#pcatl");
+  cat.onchange = () => { catl.hidden = cat.value === "OPEN"; };
+  const qs = new URLSearchParams(location.search);
+  for (const [k, id] of [["exam", "#pexam"], ["crl", "#pcrl"], ["cat", "#pcat"], ["cr", "#pcr"], ["g", "#pgen"], ["state", "#pstate"], ["prog", "#pprog"]]) if (qs.get(k)) $(id).value = qs.get(k);
+  $("#ppwd").checked = qs.get("pwd") === "1"; cat.onchange();
+  const show = () => {
+    const exam = $("#pexam").value, crl = +$("#pcrl").value, c = cat.value, cr = +$("#pcr").value || 0, pwd = $("#ppwd").checked,
+      g = $("#pgen").value, st = $("#pstate").value, want = $("#pprog").value.trim().toLowerCase();
+    if (!crl) { $("#pout").innerHTML = `<p class="empty">Give your common rank (CRL) to see seats.</p>`; return; }
+    history.replaceState(null, "", "?" + new URLSearchParams({ exam, crl, cat: c, ...(cr ? { cr } : {}), ...(pwd ? { pwd: 1 } : {}), g, ...(st ? { state: st } : {}), ...(want ? { prog: want } : {}) }));
+    const seats = new Map([["OPEN", crl], ...(pwd ? [["OPEN (PwD)", crl]] : [])]);   // shortcut: PwD seats take the PwD rank, which we approximate with the CRL
+    if (c !== "OPEN" && cr) { seats.set(c, cr); if (pwd) seats.set(`${c} (PwD)`, cr); }
+    const out = [];
+    for (const [ii, pi, quota, seat, gg, close, round, r1, prev] of P.rows) {
+      const [iname, code, ist, iexam] = P.inst[ii];
+      if (iexam !== exam || !seats.has(seat) || (gg === "F" && g !== "F")) continue;
+      if (quota === "HS" ? !(st && st === ist) : quota === "OS" ? !(st && ist && st !== ist) : QSTATE[quota] ? st !== QSTATE[quota] : quota !== "AI") continue;
+      const r = seats.get(seat);
+      if (r > close * 1.1) continue;
+      const prog = P.prog[pi];
+      if (want && !prog.toLowerCase().includes(want) && !iname.toLowerCase().includes(want)) continue;
+      out.push({ iname, code, prog, quota, seat, gg, close, round, r1, prev, r, chance: r <= close * 0.9 ? "Likely" : r <= close ? "Possible" : "Stretch" });
+    }
+    out.sort((a, b) => a.close - b.close);
+    const n = { Likely: 0, Possible: 0, Stretch: 0 }; out.forEach(o => n[o.chance]++);
+    const QN = { AI: "All India", HS: "Home state", OS: "Other state" };
+    $("#pout").innerHTML = out.length ? `<p class="small">${fmt(out.length)} seats: ${n.Likely} likely (your rank is 10% or more inside the closing rank), ${n.Possible} possible, ${n.Stretch} stretch (up to 10% past it). The most sought seats come first.${st ? "" : " Choose your home state to see home-state quota seats of NITs."}</p>
+      ${table(["Chance", "Institute", "Course", "Seat", `#Closed ${P.year}`, `#Round 1`, `#Closed ${P.year - 1}`], out.slice(0, 400).map(o => `<tr><td><span class="chance ${o.chance.toLowerCase()}">${o.chance}</span></td>
+        <td>${o.code ? `<a href="${link(o.code)}">${esc(o.iname)}</a>` : esc(o.iname)}</td><td>${esc(o.prog)}</td>
+        <td>${esc(QN[o.quota] || o.quota)} · ${esc(o.seat)}${o.gg === "F" ? " · female-only" : ""}</td><td class="num">${fmt(o.close)}<small> r${o.round}</small></td><td class="num">${fmt(o.r1)}</td><td class="num">${fmt(o.prev)}</td></tr>`).join(""))}
+      ${out.length > 400 ? `<p class="small">The first 400 of ${fmt(out.length)} are shown. Type a course name to narrow the list.</p>` : ""}`
+      : `<p class="empty">No ${exam === "adv" ? "IIT" : "JoSAA"} seat closed at or past this rank in ${P.year}${want ? " for that course" : ""}. ${exam === "main" ? "State counselling and private universities take ranks beyond JoSAA." : ""}</p>`;
+  };
+  $("#pform").onsubmit = e => { e.preventDefault(); show(); };
+  if (qs.get("crl")) show();
+  marks();
+}
+
+// JEE Main marks -> percentile (tiers 90 to 99.9 per shift, from AdityaOnam/jee-percentile-predictor, MIT) -> common rank.
+// NTA 2025 notice of 19 April 2025: 14,75,103 unique candidates appeared in Paper 1; qualifying percentiles for JEE Advanced 2025.
+const NTA25 = { n: 1475103, adv: { OPEN: 93.1023262, EWS: 80.3830119, "OBC-NCL": 79.4313582, SC: 61.1526933, ST: 47.9026465 },
+  url: "https://nta.ac.in/Download/Notice/Notice_20250419125449.pdf" };
+async function marks() {
+  const D = await getJSON("data/percentile.json");
+  const ss = $("#msess"), sh = $("#mshift");
+  ss.innerHTML = D.sessions.map((x, i) => `<option value="${i}">${esc(x.label)}</option>`).join("");
+  const fill = () => { sh.innerHTML = `<option value="">Average of all shifts</option>` + D.sessions[ss.value].shifts.map((x, i) => `<option value="${i}">${esc(new Date(x.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))} · ${esc(x.time || "")}</option>`).join(""); };
+  ss.onchange = fill; fill();
+  const used = new Set(D.sessions.flatMap(x => x.shifts.map(y => y.src)));
+  $("#mnote2").innerHTML = `Marks at each percentile per shift from <a href="https://github.com/AdityaOnam/jee-percentile-predictor" rel="noopener">jee-percentile-predictor</a> by AdityaOnam (MIT License) and, for April 2026, from <a href="https://alphajeeresearch.pages.dev/" rel="noopener">AlphaJEE research</a> (used with permission). The sources are: ${[...used].map(k => D.sources[k]).filter(Boolean).map(x => x.url ? `<a href="${esc(x.url)}" rel="noopener">${esc(x.title)}</a>` : esc(x.title)).join("; ")}. These are coaching-institute and community figures, not NTA's. Rank: (100 − percentile) × ${fmt(NTA25.n)} ÷ 100, with the number of candidates in the <a href="${NTA25.url}" rel="noopener">NTA notice of 19 April 2025</a>.`;
+  // percentile for marks on one curve: straight line between the two nearest tiers; outside the tiers, say so
+  const onCurve = (cv, m) => { if (m < cv[0][1]) return { below: cv[0] }; if (m >= cv.at(-1)[1]) return { above: cv.at(-1) };
+    for (let i = 1; i < cv.length; i++) if (m < cv[i][1]) { const [p0, m0] = cv[i - 1], [p1, m1] = cv[i]; return { p: p0 + (p1 - p0) * (m - m0) / (m1 - m0) }; } };
+  $("#mform").onsubmit = e => {
+    e.preventDefault();
+    const m = $("#mmarks").value, given = $("#mpct").value;
+    let p = null, txt = "";
+    if (given !== "") p = Math.min(100, Math.max(0, +given));
+    else if (m !== "") {
+      const shifts = sh.value === "" ? D.sessions[ss.value].shifts : [D.sessions[ss.value].shifts[sh.value]];
+      const r = shifts.map(x => onCurve(x.curve, +m)), ps = r.filter(x => x.p != null).map(x => x.p);
+      if (ps.length === r.length) p = ps.reduce((a, b) => a + b, 0) / ps.length;
+      else if (r.every(x => x.above)) txt = `${m} marks is past the highest tier in these figures (${r[0].above[0]} percentile at ${r[0].above[1]} marks): about the top 0.1%.`;
+      else if (r.every(x => x.below)) txt = `${m} marks is under the 90 percentile in these figures (${r[0].below[1]} marks or more was needed${shifts.length > 1 ? " in the first shift" : ""}). The figures do not go lower.`;
+      else { p = ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null; txt = "Some shifts put this score outside their tiers, so the range is wide."; }
+    }
+    if (p == null) { $("#mout").innerHTML = `<p class="empty">${txt || "Give your marks or your percentile."}</p>`; return; }
+    const rank = Math.max(1, Math.round((100 - p) * NTA25.n / 100));
+    const adv = Object.entries(NTA25.adv).filter(([, q]) => p >= q).map(([c]) => c);
+    $("#mout").innerHTML = `<div class="keys"><div class="key"><b>${p.toFixed(2)}</b><span>percentile${given !== "" ? " (yours)" : " (estimate)"}</span></div>
+      <div class="key"><b>${fmt(rank)}</b><span>common rank, about</span></div></div>
+      ${txt ? `<p class="small">${esc(txt)}</p>` : ""}
+      <p class="small">JEE Advanced 2025 needed at least ${Object.entries(NTA25.adv).map(([c, q]) => `${c} ${q}`).join(", ")}. With this percentile you would have qualified ${adv.length === 5 ? "in every category" : adv.length ? `if your category is ${adv.join(", ")}` : "in no category"}.
+      <a href="predict.html?exam=main&crl=${rank}">See the seats this rank reached</a>.</p>`;
+  };
+}
+
+({ home, college, state, search, map, predict })[document.body.dataset.page]?.().catch(e => { console.error(e); $("main").insertAdjacentHTML("beforeend", `<p class="wrap empty">The data did not load: ${esc(e.message)}. Reload the page.</p>`); });

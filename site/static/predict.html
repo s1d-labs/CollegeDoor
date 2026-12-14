@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%224%22 y=%222%22 width=%2224%22 height=%2228%22 rx=%224%22 fill=%22%23A51C30%22/%3E%3Crect x=%229%22 y=%227%22 width=%2214%22 height=%2223%22 rx=%221%22 fill=%22%23FBF9F6%22/%3E%3Ccircle cx=%2219%22 cy=%2219%22 r=%221.6%22 fill=%22%23A51C30%22/%3E%3C/svg%3E">
+<title>College predictor · collegedoor</title>
+<meta name="description" content="Which IIT, NIT, IIIT and other JoSAA seats a JEE rank reached last year, from the official JoSAA closing ranks.">
+</head>
+<body data-page="predict">
+<header class="bar" id="bar"></header>
+<main class="wrap" id="view">
+  <div class="phead">
+    <h1>Which seats your rank reached last year</h1>
+    <p class="lede" id="plede">Give your JEE rank. The list shows each JoSAA seat whose closing rank was at or above it in the last counselling.</p>
+  </div>
+  <form class="pform" id="pform" autocomplete="off">
+    <label>Exam<select id="pexam"><option value="main">JEE Main: NITs, IIITs and other institutes</option><option value="adv">JEE Advanced: IITs</option></select></label>
+    <label>Common rank (CRL)<input id="pcrl" type="number" min="1" inputmode="numeric" placeholder="for example 25000"></label>
+    <label>Category<select id="pcat"><option>OPEN</option><option>EWS</option><option>OBC-NCL</option><option>SC</option><option>ST</option></select></label>
+    <label id="pcatl" hidden>Category rank<input id="pcr" type="number" min="1" inputmode="numeric" placeholder="your rank in the category"></label>
+    <label class="chk"><input id="ppwd" type="checkbox"> Person with disability (PwD)</label>
+    <label>Seats for<select id="pgen"><option value="G">Everyone (gender-neutral)</option><option value="F">Female candidate (also female-only seats)</option></select></label>
+    <label>Home state<select id="pstate"><option value="">Choose your state</option></select></label>
+    <label>Course has<input id="pprog" type="search" placeholder="for example computer, electrical"></label>
+    <button class="btn" type="submit">Show seats</button>
+  </form>
+  <p class="src" id="pnote"></p>
+  <div id="pout"></div>
+  <section class="pct" id="pct">
+    <h2>From JEE Main marks to percentile and rank</h2>
+    <p class="lede">An estimate from last sessions' marks at each percentile. Your real percentile depends on your shift and comes only from NTA.</p>
+    <form class="pform" id="mform" autocomplete="off">
+      <label>Session<select id="msess"></select></label>
+      <label>Shift<select id="mshift"></select></label>
+      <label>Marks (out of 300)<input id="mmarks" type="number" min="-75" max="300" inputmode="numeric" placeholder="for example 150"></label>
+      <label>Or your percentile<input id="mpct" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="for example 98.5"></label>
+      <button class="btn" type="submit">Estimate</button>
+    </form>
+    <div id="mout"></div>
+    <p class="src" id="mnote2"></p>
+  </section>
+</main>
+
+<footer class="site" id="foot"></footer>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/minisearch@7.1.0/dist/umd/index.min.js"></script>
+<script src="s1d-loader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
