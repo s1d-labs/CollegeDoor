@@ -184,6 +184,9 @@ def _covers(q, name, district=""):
     w = next((w for w, nxt in zip(ws, ws[1:]) if len(w) >= 3 and w not in _FILLER and nxt != "s" and not w.isdigit()), None)   # not a society prefix ("TES's")
     t = next((t for t in name.split() if t not in _FILLER and not t.isdigit()), "")   # AISHE puts a code before some polytechnics
     target = f"{name} {district}"
+    a, b = q.split()[:1], name.split()[:1]
+    if a and b and len(a[0]) == len(b[0]) == 1 and a != b:   # "G Singh Law College" is not "A K Singh Law College"
+        return False
     return (w is None or w in target.replace(" ", "") or fuzz.partial_ratio(w, target) >= 80
             or fuzz.ratio(w, t) >= 70 or (len(t) <= 3 < len(w) and t[:1] == w[:1]))
 

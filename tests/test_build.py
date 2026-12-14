@@ -72,3 +72,4 @@ def test_match_name_first_word():
     assert build.match_name("Sai School of Pharmacy", codes, colleges) is None   # token sort 90, but "Sai" is not there
     assert build.match_name("Gori Devi Government College for Women", codes, colleges) == "C-2"   # initials
     assert build.match_name("Shaheed Bhagat Singh Law College", codes, colleges) == "C-3"   # spelling
+    assert build.match_name("G Singh Law College", ["C-9"], {"C-9": {"name": "A K Singh Law College", "district": ""}}) is None   # initials differ

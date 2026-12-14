@@ -315,7 +315,7 @@ def _rank(link):
     hay = f"{link['text']} {link['url']}".lower()
     if re.search(r"aqar|\bssr\b|self[ _%20-]*study", hay):
         return 0
-    if link["topic"] == "nirf":
+    if link["topic"] in ("nirf", "aishe"):   # aishe: the college's AISHE return (DCF), which has its coordinates
         return 1
     return {"naac": 2, "disclosure": 3, "placement": 4}.get(link["topic"], 9) + (7 if link["pdf"] else 0)
 
@@ -415,6 +415,11 @@ def do_college_site(hub, s, p):
         if not text.strip():
             seen["result"] = "scanned"   # needs OCR; the URL is kept so it can be fetched again
             continue
+        dcf = parse.dcf_geo(text)
+        if dcf:   # not uploaded: only the coordinates are kept (the form names officers with their phone numbers)
+            seen["result"] = "aishe-dcf"
+            yield f"aishe-dcf/{dcf['aishe_code']}/{sha[:16]}", {"kind": "aishe-dcf", **dcf, "site_code": code, "source_url": l["url"]}
+            continue
         naac = parse.naac_report(text)
         nirf = None if naac else ("Sanctioned (Approved) Intake" in text and parse.nirf_pdf(text))
         if not (naac or nirf):
@@ -430,13 +435,30 @@ def do_college_site(hub, s, p):
     yield f"site/{code}", site
 
 
+def do_site_geo(hub, s, p):
+    """Only the campus map (home page, else the contact page), for sites crawled before do_college_site read maps."""
+    r, bad = _site_get(hub, s, p["url"], timeout=30)
+    pause(hub)
+    if r is None or r.status_code != 200:
+        return
+    geo = parse.site_geo(r.text)
+    contact = None if geo else next((l for l in parse.site_links(r.text, r.url) if l["topic"] == "contact" and not l["pdf"]), None)
+    if contact:
+        rr, _ = _site_get(hub, s, contact["url"], timeout=30)
+        geo = rr is not None and rr.status_code == 200 and parse.site_geo(rr.text)
+        if geo:
+            geo["url"] = contact["url"]
+    if geo:
+        yield f"site-geo/{p['aishe_code']}", {"kind": "site-geo", "aishe_code": p["aishe_code"], "url": p["url"], "geo": geo}
+
+
 # --- PCI (www.pci.gov.in): approved pharmacy institutions. The list page answers JSON to an XMLHttpRequest header.
 def do_pci(hub, s, p):
     url = f"https://www.pci.gov.in/en/approved-institute/{p['path']}/"
     yield from parse.pci(get(hub, s, url, timeout=180, headers={"X-Requested-With": "XMLHttpRequest"}).text, p["list"])
 
 
-KINDS = {"pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+KINDS = {"site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

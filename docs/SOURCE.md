@@ -188,6 +188,27 @@ The file holds links only. Most of the links are not yet scraped.
 
 388 colleges have no place.
 
+Sources added on 2026-12-14, in the order used (after Wikidata, before OpenStreetMap):
+
+- AISHE returns (Data Capture Format PDFs) that colleges post on their own sites. The college types its longitude and latitude.
+  The form gives the AISHE code, so the join is exact. Only these fields are kept: the form also names officers with phone numbers.
+- The college's own website: a Google Maps embed or link, or schema.org geo, on the home page or the first contact page.
+  A probe of 20 random sites on 2026-12-14: 9 answered, 4 had a map, each in the right town.
+  A site of more than 3 AISHE colleges is not used (a university or a trust site).
+  Sites crawled before this change get one map-only item each (`geo/<code>`, 6,044 items).
+- The PMGSY-III rural facility survey (NRIDA, read from the hub project `pmgsy-reports-facilities`): 14,566 "Degree College" and
+  4,855 "ITI" points taken on the ground, each with the facility name. A point is joined by name among the colleges of the
+  3 nearest districts (section 9), and must be within 80 km of the college's district centre. Names with only generic words
+  ("Govt Degree College") are not used. 1,840 colleges placed. Two hand samples of 30: 28 and 30 correct.
+- Each point from a college or a survey must lie within 60 km (80 km for PMGSY) of the centre of the college's AISHE district.
+
+Not used yet:
+
+- data.gov.in has the AISHE 2015-16 "Basic Information" files with latitude and longitude for each institution.
+  The files answered HTTP 403 to the box on 2026-12-14.
+- Bhuvan (NRSC) has field GPS points of RUSA-funded works at colleges. Each point names the person who uploaded it, with a phone number,
+  and the college name is free text. Not collected.
+
 - The public Overpass server answered "at capacity" for a query of all villages. That query was not repeated; GeoNames gives the villages instead.
 - Known error: when the village of a college is not in GeoNames, another town in the same address can be used. The map then shows the wrong town.
 - Not used: Google Maps through Apify. It costs about 4 USD for 1,000 places, and the account limit is 5 USD.

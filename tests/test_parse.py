@@ -199,3 +199,9 @@ def test_site_geo():
     assert parse.site_geo('<a href="https://maps.google.com/?q=22.5726,88.3639&amp;z=15">map</a>')["lon"] == 88.3639
     assert parse.site_geo('{"@type": "GeoCoordinates", "latitude": "19.0760", "longitude": "72.8777"}')["how"] == "schema.org"
     assert parse.site_geo('!2d-0.1278!3d51.5074') is None and parse.site_geo("<p>no map</p>") is None   # London is not in India
+
+
+def test_dcf_geo():
+    assert parse.dcf_geo(page("aishe-dcf.txt")) == {"aishe_code": "C-11974", "lat": 22.51914, "lon": 88.35898, "year": 2020}
+    assert parse.dcf_geo("AISHE Code: C-1\nLongitude(in degree) 0.0\nLatitude(in degree) 0.0") is None
+    assert [l["topic"] for l in parse.site_links('<a href="/d.pdf">AISHE DCF 2021-22</a><a href="/c.pdf">AISHE Certificate</a>', "http://a.in/")] == ["aishe"]

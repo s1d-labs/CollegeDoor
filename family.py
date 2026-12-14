@@ -132,7 +132,10 @@ PROJECTS += [
         "name": f"{FAMILY}-sites", "title": "College websites: NAAC reports (SSR, AQAR), NIRF data, placement and fee pages",
         "target": "college-websites", "proxy": "", "probe": None,   # thousands of hosts; one label so the hub caps the workers
         "unit_label": "college", "record_label": "site or report",
-        "items": [{"key": c, "payload": {"kind": "college-site", "aishe_code": c, "url": u, "expected": 2}} for c, u in SITES],
+        "items": [{"key": c, "payload": {"kind": "college-site", "aishe_code": c, "url": u, "expected": 2}} for c, u in SITES]
+        # sites crawled before 2026-12-14, when the crawl began to read campus maps: one more pass for the map only
+        + [{"key": f"geo/{c}", "payload": {"kind": "site-geo", "aishe_code": c, "url": u, "expected": 1}}
+           for c, u in (l.split("\t") for l in (HERE / "data" / "site-geo-redo.tsv").read_text().splitlines() if l)],
     },
 ]
 

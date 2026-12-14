@@ -1,0 +1,35 @@
+Data Capture Format - College
+AISHE Code: C-11974
+
+Survey Year: 2020
+
+Name of the Institution
+
+Heramba Chandra College
+
+AISHE Code
+
+C-11974
+
+Year of Establishment
+
+1955
+Kolkata
+
+Block
+
+23/49, Gariahat Road, Opp Ramakrishna Mission, Dhakuria, Kankulia, Kolkata
+
+Pin Code
+
+700029
+
+Longitude(in degree)
+
+88.35898
+
+Latitude(in degree)
+
+22.51914
+
+Total Area (in acre)
