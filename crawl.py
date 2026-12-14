@@ -381,6 +381,15 @@ def do_college_site(hub, s, p):
         yield f"site/{code}", site
         return
     links = parse.site_links(r.text, r.url)
+    geo = parse.site_geo(r.text)
+    contact = next((l for l in links if l["topic"] == "contact" and not l["pdf"]), None)
+    if geo is None and contact:   # the campus map is most often on the contact page
+        rr = page(contact["url"])
+        geo = rr is not None and parse.site_geo(rr.text)
+        if geo:
+            geo["url"] = contact["url"]
+    if geo:
+        site["geo"] = geo
     for sub in sorted((l for l in links if not l["pdf"] and _rank(l) < 9), key=_rank)[:SITE_PAGES]:
         rr = page(sub["url"])
         if rr is not None:

@@ -425,7 +425,29 @@ SITE_TOPICS = [   # first match wins; checked on the link text and the URL
     ("placement", r"placement|training (?:and|&) placement|\bt\s?&\s?p\b"),
     ("fee", r"\bfees?\b|fee[ _-]?structure"),
     ("admission", r"admission|prospectus"),
+    ("contact", r"contact|reach us|how to reach|location"),
 ]
+
+
+_GEO = [   # (pattern, lat group, lon group, how); a pin ("!3d..!4d") is more exact than the centre of an embedded map ("!2d..!3d")
+    (r"!3d(-?\d{1,2}\.\d{4,})!4d(-?\d{2,3}\.\d{4,})", 1, 2, "map pin"),
+    (r"!2d(-?\d{2,3}\.\d{4,})!3d(-?\d{1,2}\.\d{4,})", 2, 1, "map embed"),
+    (r"[?&](?:q|ll|center|daddr|destination|query)=(-?\d{1,2}\.\d{4,})\s*(?:,|%2C)\s*(-?\d{2,3}\.\d{4,})", 1, 2, "map link"),
+    (r"maps[^\"'\s<>]*?@(-?\d{1,2}\.\d{4,}),(-?\d{2,3}\.\d{4,})", 1, 2, "map link"),
+    (r"\"latitude\"\s*:\s*\"?(-?\d{1,2}\.\d{4,})\"?\s*,\s*\"longitude\"\s*:\s*\"?(-?\d{2,3}\.\d{4,})", 1, 2, "schema.org"),
+]
+
+
+def site_geo(text):
+    """A college's web page -> {"lat", "lon", "how"} from a Google Maps embed or link, or schema.org geo; None if there is none
+    in India. The college's own map: usually the campus, sometimes the trust's office."""
+    t = html.unescape(text or "")
+    for rx, a, b, how in _GEO:
+        for m in re.finditer(rx, t):
+            lat, lon = float(m.group(a)), float(m.group(b))
+            if 6 < lat < 38 and 68 < lon < 98:
+                return {"lat": lat, "lon": lon, "how": how}
+    return None
 
 
 def _site_root(host):
