@@ -622,3 +622,87 @@ def mcc_closing(files):
         if held in seat:
             add(last, seat[held], r["rank"])
     return out, {k: c.most_common(1)[0][0] for k, c in names.items()}
+
+
+_mht_code = lambda c: re.sub(r"^\d+", lambda m: m.group(0).zfill(10), c)   # choice codes: 2023 lists drop the leading zero
+
+
+def mhtcet(text):
+    """Maharashtra CET Cell engineering cut-off list (layout text) -> ([(choice_code, record)], bad).
+    Each choice code (institute + course) has seat levels; each level has a Stage header of category codes (GOPENS, LOBCH, TFWS ...),
+    then per stage a row of closing merit numbers and a row of closing percentiles in brackets. A category can be empty in a stage:
+    each percentile goes to the header whose centre is nearest, and each merit number to the percentile under it. Rows that do not fit go to bad."""
+    mid = lambda m: (m.start() + m.end()) / 2
+    recs, bad, cur, inst, level, head, stage = {}, 0, None, None, None, None, None
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith(("Legends", "Maharashtra State Seats", "All India Seats", "Government of Maharashtra", "State Common Entrance")):
+            continue
+        if m := re.fullmatch(r"(\d{4,5}) - (.+)", s):
+            inst = (m.group(1).zfill(5), re.sub(r"\s+", " ", m.group(2)))   # 2023 lists drop the leading zero
+            continue
+        if (m := re.fullmatch(r"(\d{9,10}[A-Z]?) - (.+)", s)) and inst:
+            cur = recs.setdefault(_mht_code(m.group(1)), {"institute_code": inst[0], "institute": inst[1], "course": re.sub(r"\s+", " ", m.group(2)), "levels": []})
+            level = head = None
+            continue
+        if cur is None:
+            continue
+        if m := re.match(r"Status:\s*(.*?)\s+Home University\s*:\s*(.*)", s):
+            cur["status"], cur["home_university"] = m.group(1).strip(), m.group(2).strip()
+        elif s.startswith("Stage"):
+            head = [(mid(m), m.group(0)) for m in re.finditer(r"\S+", line)][1:]
+            cur["levels"].append({"level": level or "", "stages": []})
+        elif head and (m := re.fullmatch(r"([IVX]+[^\s]*)\s+([\d\s]+)", s)):
+            stage = (m.group(1), m.group(2).split())
+        elif head and stage and s.startswith("("):
+            pct = [(mid(m), m.group(1)) for m in re.finditer(r"\(([\d.]+)\)", line)]
+            cols = [min(range(len(head)), key=lambda j: abs(head[j][0] - x)) for x, _ in pct]
+            if len(stage[1]) == len(pct) and len(set(cols)) == len(cols):
+                cut = {head[j][1]: [int(n), float(p)] for j, n, (_, p) in zip(cols, stage[1], pct)}
+                cur["levels"][-1]["stages"].append({"stage": stage[0], "cutoff": cut})
+            else:
+                bad += 1
+            stage = None
+        elif re.fullmatch(r"[A-Za-z][A-Za-z ]+", s):
+            level, head = re.sub(r"\s+", " ", s), None
+    return list(recs.items()), bad
+
+
+def mhtcet_ai(text):
+    """Maharashtra CET Cell all-India seat cut-offs (layout text): one row per choice code with the closing all-India merit number,
+    its percentile and the exam it is from (JEE Main or MHT-CET, on the wrapped line). -> [(choice_code, record)]"""
+    out, cur = [], None
+    for line in text.splitlines():
+        if m := re.match(r"\s*[\d,]+\s+(\d+)\s+\(([\d.]+)\)\s+(\d{9,10}[A-Z]?)\s+(\d{4,5}) - (.+?)\s{2,}", line):   # serial "2,003"
+            cur = {"merit": int(m.group(1)), "percentile": float(m.group(2)), "institute_code": m.group(4).zfill(5),
+                   "institute": re.sub(r"\s+", " ", m.group(5)), "exam": None}
+            tail = re.split(r"\s{2,}", line.strip())
+            cur["seat_type"] = tail[-1] if len(tail) > 1 else None
+            out.append((_mht_code(m.group(3)), cur))
+        elif cur and not cur["exam"] and (m := re.search(r"\b(JEE|MHT-?CET)\b", line)):
+            cur["exam"] = "JEE Main" if m.group(1) == "JEE" else "MHT-CET"
+    return out
+
+
+def nic_orcr(text, year, board):
+    """Opening / closing rank report of an NIC counselling site (admissions.nic.in/<board>/Applicant/report/orcrreport.aspx):
+    one table with a header row (Round, Institute, Program, Stream, Seat Type, Quota, Category, Opening Rank, Closing Rank). -> [(id, record)]"""
+    soup = BeautifulSoup(text, "html.parser")
+    head, out = None, []
+    norm = lambda c: re.sub(r"[^a-z]", "_", c.lower()).strip("_")
+    for tr in soup.find_all("tr"):
+        cells = [" ".join(html.unescape(td.get_text(" ", strip=True)).split()) for td in tr.find_all(["td", "th"], recursive=False)]
+        if "Closing Rank" in cells and "Institute" in cells:
+            head = [norm(c) for c in cells]
+            continue
+        if not head or len(cells) != len(head) or not re.fullmatch(r"\d+", cells[0] or ""):
+            continue
+        d = {k: v for k, v in zip(head, cells) if k not in ("sr_no", "s_no", "sno")}
+        for k in ("opening_rank", "closing_rank"):   # round 2 of WBJEE 2026 writes "1657.0"
+            if re.fullmatch(r"\d+(\.0+)?", d.get(k) or ""):
+                d[k] = int(float(d[k]))
+        rnd = re.sub(r"\D", "", d.get("round", "")) or "0"
+        key = "|".join(d.get(k, "") for k in ("institute", "program", "stream", "seat_type", "quota", "category"))
+        out.append((f"{board}/{year}/r{rnd}/" + hashlib.sha1(key.encode()).hexdigest()[:16],
+                    {"kind": "nic-orcr", "board": board, "year": year, **d}))
+    return out

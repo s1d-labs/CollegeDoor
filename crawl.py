@@ -485,7 +485,43 @@ def do_mcc(hub, s, p):
                         "opening_rank": lo, "closing_rank": hi, "seats_filled": n, "source_url": urls[rnd]}
 
 
-KINDS = {"mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+# --- Maharashtra CET Cell: engineering CAP round cut-offs (closing merit number and percentile per choice code, category and stage).
+# pdftotext keeps the table columns aligned (pypdf drifts about one character per column); scrape.json setup installs poppler-utils.
+def do_mhtcet(hub, s, p):
+    import shutil
+    import subprocess
+    import tempfile
+    if not shutil.which("pdftotext"):
+        raise RuntimeError("pdftotext is not installed (poppler-utils)")
+    data, why = _fetch_pdf(hub, s, p["url"])
+    if data is None:
+        raise RuntimeError(why)
+    hub.upload_many([(f"mhtcet/{p['year']}/{p['url'].rsplit('/', 1)[-1]}", data, "application/pdf")])
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(data); f.flush()
+        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, timeout=600, check=True).stdout
+    base = {"kind": "mhtcet", "year": p["year"], "round": p["round"], "list": p["list"], "source_url": p["url"]}
+    if p["list"] == "AI":
+        rows = parse.mhtcet_ai(text)
+    else:
+        rows, bad = parse.mhtcet(text)
+        hub.metric("rows_unread", bad)
+    if not rows:
+        raise RuntimeError("no cut-off rows read")
+    for code, d in rows:
+        yield f"{p['year']}/cap{p['round']}/{p['list'].lower()}/{code}", {**base, "choice_code": code, **d}
+
+
+# --- State counselling run on the NIC framework (WBJEE ...): one GET returns the whole opening / closing rank table of a year.
+def do_nic_orcr(hub, s, p):
+    url = f"https://admissions.nic.in/{p['site']}/Applicant/report/orcrreport.aspx?boardId={p['board_id']}"
+    rows = parse.nic_orcr(get(hub, s, url, timeout=300).text, p["year"], p["board"])
+    if not rows:
+        raise Skip("no rank table on the report page")
+    yield from rows
+
+
+KINDS = {"nic-orcr": do_nic_orcr, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

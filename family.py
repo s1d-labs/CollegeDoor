@@ -170,6 +170,32 @@ PROJECTS += [
     },
 ]
 
+MHT = {   # (year, CAP round, list) -> cut-off PDF; listed on fe2026.mahacet.org (read 2026-12-14). MH = Maharashtra and minority seats, AI = all-India seats
+    **{(y, r, l): f"https://fe2026.mahacet.org/{y}/{y}ENGG_CAP{r}{'_AI' if l == 'AI' else ''}_CutOff.pdf"
+       for y, n in ((2023, 3), (2024, 3), (2025, 4)) for r in range(1, n + 1) for l in ("MH", "AI")},
+    **{(2026, r, l): f"https://cappublicdocs2026.blob.core.windows.net/documents/2026ENGG_CAP{r}_{l}_CutOff{'_V1' if (r, l) == (1, 'MH') else ''}.pdf"
+       for r in range(1, 5) for l in ("MH", "AI")}}
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-mhtcet", "title": "Maharashtra CET Cell: engineering CAP round cut-offs per choice code, category and stage",
+        "target": "fe2026.mahacet.org", "proxy": "IN", "probe": None,   # PDFs on the CET Cell site and its Azure file store
+        "unit_label": "cut-off list", "record_label": "choice code",
+        "items": [{"key": f"{y}-cap{r}-{l.lower()}", "payload": {"kind": "mhtcet", "year": y, "round": r, "list": l, "url": u,
+                                                                  "expected": 2000 if l == "MH" else 1500}} for (y, r, l), u in MHT.items()],
+    },
+]
+
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-state-orcr", "title": "State counselling on the NIC framework: opening and closing ranks (WBJEE)",
+        "target": "admissions.nic.in", "proxy": "IN", "probe": None,
+        "unit_label": "year", "record_label": "seat group",
+        # board ids from the WBJEEB OR-CR report links (checked 2026-12-14): 1341124/5/621 for 2024/25/26
+        "items": [{"key": f"wbjee-{y}", "payload": {"kind": "nic-orcr", "site": "wbjeeb", "board": "wbjee", "board_id": b, "year": y, "expected": 4000}}
+                  for y, b in ((2024, "134112421"), (2025, "134112521"), (2026, "134112621"))],
+    },
+]
+
 PROBES = [
     {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
     {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},

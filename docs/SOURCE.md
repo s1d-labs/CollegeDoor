@@ -308,3 +308,46 @@ The Medical Counselling Committee (mcc.nic.in) publishes one result PDF for each
 
 AlphaJEE (alphajee.online) has no college or rank data. Its percentile and NEET tools sent requests to digiadvanced.com.
 On 2026-12-14 that domain did not exist in DNS (NXDOMAIN). The research site has only the cutoff tables that section 11 uses.
+
+## 13. MHT-CET: Maharashtra engineering CAP cut-offs (built 2026-12-14)
+
+The State CET Cell publishes a cut-off list for each CAP round. The home page of each admission year lists the files of that year and the years before.
+
+- 2023-2025: `https://fe2026.mahacet.org/<year>/<year>ENGG_CAP<n>_CutOff.pdf` (Maharashtra and minority seats) and `..._AI_CutOff.pdf` (all-India seats).
+- 2026: `https://cappublicdocs2026.blob.core.windows.net/documents/2026ENGG_CAP<n>_MH_CutOff.pdf` (round 1: `_V1`) and `..._AI_CutOff.pdf`.
+- The project `collegedoor-mhtcet` has one item for each list (28 lists). The lists for diploma holders are not read.
+- The lists give totals for each seat, not candidates. No personal data is in them.
+- Maharashtra list: for each choice code (institute and course) and seat level, each stage gives the closing State merit number and the merit percentile for each category code.
+  - A code starts with G (general) or L (ladies) and ends with S (State level), H (home university) or O (other than home university). Other codes: PWD..., DEF..., TFWS, EWS, ORPHAN, MI.
+  - A category can be empty in a stage. Each percentile goes to the header whose centre is nearest; each merit number goes to the percentile under it.
+- All-India list: one row for each choice code with the closing all-India merit number, its percentile and the exam (JEE Main or MHT-CET; 2023 often does not say).
+- Text: `pdftotext -layout`. pypdf moves the columns by about one character for each column, so cells go to the wrong header. `scrape.json` installs poppler-utils when pdftotext is missing.
+- Local check of all 28 lists on 2026-12-14: see the PR. Tests: `tests/pages/mhtcet-mh.txt` (one row with an empty category cell) and `mhtcet-ai.txt`.
+- The site shows, for each seat, the lowest closing percentile over the CAP rounds of the latest year, CAP round 1, and the lowest of the year before.
+  Defence, orphan, minority and TFWS seats need proof of status and are not shown. A home state other than Maharashtra shows the all-India seats.
+
+## 14. State counselling cut-offs (checked 2026-12-14)
+
+A research pass checked the official sites of the state counselling bodies from the box in Mumbai, with no proxy.
+
+Built:
+
+- WBJEE (West Bengal): `https://admissions.nic.in/wbjeeb/Applicant/report/orcrreport.aspx?boardId=<id>`. One GET gives the whole table of a year.
+  Board ids: 134112421 (2024), 134112521 (2025), 134112621 (2026). Rows: 4,313, 3,020 and 4,757.
+  Project `collegedoor-state-orcr`, kind `nic-orcr`. Other boards on the same NIC report can be added as items.
+  The site shows the WBJEE seats only. The JEE(Main) seats in Bengal use the JEE Main rank. Tuition fee waiver seats need an income proof and are not shown.
+
+Next, in this order (official closing ranks for each seat, text PDFs, reachable from the box):
+
+1. Karnataka KCET: `https://cetonline.karnataka.gov.in/kea/ugcet2026` (also 2025, 2024). Use the `...english.pdf` file names. The 2024 text joins some numbers: read it by x-position.
+2. Kerala KEAM: `https://cee.kerala.gov.in/keam2026/last_rank` (also 2025). Engineering and MBBS/BDS have the same table. `/keam2024/` answers 403.
+3. Gujarat: ACPC engineering (`https://acpc.gujarat.gov.in/be-b-tech`, 2024-2026) and medadmgujarat.org medical (2022-2026).
+4. Bihar BCECE: `https://bceceboard.bihar.gov.in/pdf_Web/UGEAC26_OCR_R2.pdf` (engineering), `UGMAC26_OCR_R3.pdf` (medical). Only the current year stays online.
+5. MP DTE: a form with three postbacks and no CAPTCHA (2025).
+
+Not possible from the box on 2026-12-14:
+
+- Tamil Nadu TNEA (tneaonline.org) and UP UPTAC (uptac.samarth.edu.in): HTTP 403 from the load balancer.
+- Telangana TG EAPCET: "Website Offline" (503). AP EAPCET: no last-rank file out of season. Rajasthan REAP: the domain goes to an unrelated site.
+- Maharashtra state NEET (medicalug2025.mahacet.org): a login page (gated).
+- Karnataka NEET and West Bengal medical (WBMCC) give one row for each candidate. They can be used only as totals for each seat group.
