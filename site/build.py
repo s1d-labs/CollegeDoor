@@ -413,6 +413,51 @@ def build(exp, out):
     predict = {"year": py, "inst": [x[1:] for x in sorted(inst_i.values())], "prog": list(prog_i), "rows": prows}
     print(f"predictor: {len(prows)} seats of {len(inst_i)} institutes, {py}")
 
+    # NEET-UG predictor: MCC all-India counselling, closing rank after round 3 (the last main round) per seat group,
+    # with round 1 of that year and round 3 of the year before. Quotas open to every candidate only.
+    NEET_Q = ["All India", "Open Seat Quota", "Deemed/Paid Seats Quota", "B.Sc Nursing All India"]
+    mcc = collections.defaultdict(dict)    # (institute key, quota, course, category) -> {(year, round): closing}
+    mname = {}
+    for k, d in rows(exp / "mcc.tsv"):
+        if d.get("quota") in NEET_Q:
+            mcc[(d["institute_key"], d["quota"], d["course"], d["category"])][(d["year"], d["round"])] = d["closing_rank"]
+            mname[d["institute_key"]] = d["institute"]
+    states_l = sorted(by_state, key=len, reverse=True)
+    def mcc_state(addr):   # the state is near the end of the address: "..., Delhi (NCT), 110029"
+        a = re.sub(r"\s+", " ", addr.lower()).replace("(nct)", "").replace("&", "and")
+        return next((st for st in states_l if re.search(rf"\b{re.escape(st)}\b", a[-80:])), None)
+    d_state = collections.defaultdict(set)   # AISHE district -> states: a town that is a district names the state
+    for col in colleges.values():
+        if col.get("district"):
+            d_state[col["district"].strip().lower()].add(col["state"].lower())
+    def town_state(n):
+        hits = {st for part in n.split(",")[1:3] for st in d_state.get(part.strip().lower(), ())}
+        return hits.pop() if len(hits) == 1 else None
+    mcc_name = lambda n: re.sub(r"^AIIMS\b", "All India Institute of Medical Sciences", n.split(",")[0])
+    # one_to_one off: one college has several name forms across the years (address text changes)
+    m_link, m_stats = link([{"id": ik, "name": mcc_name(n), "addr": n, "state": mcc_state(n) or town_state(n) or ""} for ik, n in mname.items()],
+                           colleges, by_state, one_to_one=False)
+    _letters = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())
+    _GEN = {"government", "govt", "medical", "college", "institute", "of", "and", "sciences", "science", "the", "dr", "shri", "sri", "hospital",
+            "dental", "research", "aiims", "all", "india", "nursing", "gmc", "gmers", "district", "&"}
+    def m_town_ok(ik, code):   # close spellings pass match_name ("Thiruvarur" / "Thiruvallur"): the town or first proper word must be there exactly
+        n, c = mname[ik], colleges[code]
+        hay = _letters(f'{c["name"]} {c.get("district") or ""}')
+        parts = [x.strip() for x in n.split(",")]
+        first = next((w for w in re.findall(r"[a-z]+", parts[0].lower()) if w not in _GEN and len(w) > 2), "")
+        return any(x and _letters(x) in hay for x in (parts[1] if len(parts) > 1 else "", first))
+    m_link = {ik: v for ik, v in m_link.items() if m_town_ok(ik, v[0])}
+    ny = max((y for v in mcc.values() for y, r in v if r == 3), default=None)
+    n_inst, nrows = {}, []
+    for (ik, quota, course, cat), v in sorted(mcc.items()):
+        if (ny, 3) not in v:
+            continue
+        if ik not in n_inst:
+            n_inst[ik] = [len(n_inst), mname[ik], m_link.get(ik, (None,))[0]]
+        nrows.append([n_inst[ik][0], NEET_Q.index(quota), course, cat, v[(ny, 3)], v.get((ny, 1)), v.get((ny - 1, 3))])
+    neet = {"year": ny, "quotas": NEET_Q, "inst": [x[1:] for x in sorted(n_inst.values())], "rows": nrows}
+    print(f"neet predictor: {len(nrows)} seat groups of {len(n_inst)} institutes, {ny}; {sum(1 for x in n_inst.values() if x[2])} linked; {dict(m_stats)}")
+
     # NMC: MBBS seats and PG courses of medical colleges, matched by name inside the state (indicator).
     nmc_ug, nmc_pg = {}, collections.defaultdict(list)
     nmc_rows = list(rows(exp / "nmc.tsv"))
@@ -598,6 +643,7 @@ def build(exp, out):
          "curve": sorted([float(q), m] for q, m in v.items())} for k, v in sorted(aj["shifts"].items(), key=lambda kv: int(kv[0].split("s")[0]) * 10 + int(kv[0][-1]))]})
     dump(out / "data" / "percentile.json", pct)
     dump(out / "data" / "predict.json", predict)
+    dump(out / "data" / "neet.json", neet)
     dump(out / "data" / "boards.json", json.loads(BOARDS.read_text()) if BOARDS.exists() else {})
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
     n_reddit = len({v["id"] for vs in voices.values() for v in vs})

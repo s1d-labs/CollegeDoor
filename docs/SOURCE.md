@@ -287,3 +287,24 @@ The site has a JoSAA college predictor and a JEE Main marks-to-percentile tool (
   | The same, mixed with v6a (weight from the other shifts) | 2.82 | 1.34 |
 
   The model is better than v6a for April 2026 and not better for January 2026. The January crowd sample is smaller.
+
+## 12. MCC NEET-UG all-India counselling (built 2026-12-14)
+
+The Medical Counselling Committee (mcc.nic.in) publishes one result PDF for each round. The `archive-ug` and `current-events-ug` pages list them.
+
+- The project `collegedoor-mcc` has one item for each year (2024, 2025, 2026). An item reads the results of rounds 1, 2 and 3.
+- The round 1 PDF has one row for each allotted candidate. The round 2 and 3 PDFs have one row for each candidate, with the seat of each round side by side.
+- Some PDFs have a roll number column. The parser reads past it and does not return it. Only the totals for each seat group are recorded (lab rule 3).
+- A record is one seat group (quota, institute, course, category) of one round. It gives the opening rank, the closing rank and the number of seats filled.
+  - Round 1: the allotments of round 1.
+  - Round 3: every seat that a candidate holds after round 3. A seat kept from round 1 or 2 takes the name and category from that round's own PDF (the rank is the key).
+  - A seat with the status "Not Reported" or "Seat Surrendered" is not held.
+- The PDFs go to the bucket (`collegedoor-mcc/mcc/<year>/round-<n>.pdf`).
+- MCC gives some candidates a rank with a fraction (13767.5). The parser keeps it.
+- Check on 2025: 101,507 rows were read and 131 were not read (0.13%), with pypdf layout text. Three random closing ranks were checked against their PDF rows; all three agree.
+- The site shows the quotas that are open to every candidate: All India, Open Seat Quota (AIIMS, JIPMER), Deemed/Paid Seats and B.Sc Nursing All India.
+  Quotas for a group (Delhi University, IP University, ESI, minority, NRI) are recorded but not shown.
+- Stray vacancy rounds are not used. Their closing ranks are much higher and do not show the normal chance of a seat.
+
+AlphaJEE (alphajee.online) has no college or rank data. Its percentile and NEET tools sent requests to digiadvanced.com.
+On 2026-12-14 that domain did not exist in DNS (NXDOMAIN). The research site has only the cutoff tables that section 11 uses.

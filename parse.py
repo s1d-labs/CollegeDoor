@@ -1,4 +1,5 @@
 """Pure parsers for the collegedoor sources. Each returns a list of (record_id, data). Tested on saved pages in tests/."""
+import collections
 import hashlib
 import html
 import json
@@ -521,3 +522,103 @@ def pci(text, list_name):
                                     **{k: (v or "").strip() for k, v in r.items() if k not in ("naming_series", "pci_decision")}})
         rec["decisions"].append(dec)
     return [(f"{list_name}/{c}", d) for c, d in out.items()]
+
+
+_MCC_LOST = re.compile(r"not reported|surrender|not allotted|^-$", re.I)
+
+
+def mcc_rows(text):
+    """MCC NEET-UG allotment result (layout text): one dict per candidate row, rank and seats only.
+    The roll number column is read past and never returned (lab rule 3). Rows that do not fit the header's columns are counted in bad."""
+    head = re.search(r"^.*\bRank\b.*\bCourse\b.*$", text, re.M)
+    if not head:
+        return [], 0
+    h = text[head.start():head.start() + 1200]
+    sno, roll = int(bool(re.search(r"S\.?\s?No", h))), int("Roll" in h)
+    k, opt = head.group(0).count("Course"), int("option" in h.lower())
+    want = sno + 1 + roll + 4 * (k - 1) + 6 + opt
+    rows, bad, cur = [], 0, None
+    for line in text.splitlines():
+        toks = [(m.start(), m.group(0)) for m in re.finditer(r"\S+(?: \S+)*", line)]
+        if len(toks) > want:        # names with a double space inside ("LOKMANYA TILAK  MUNICIPAL"): cells are 3+ spaces apart
+            wide = [(m.start(), m.group(0)) for m in re.finditer(r"\S+(?: {1,2}\S+)*", line)]
+            toks = wide if len(wide) == want else toks
+        if len(toks) > 2 and re.fullmatch(r"\d+(\.\d+)?", toks[0][1]) and (not sno or len(toks) > 1 and re.fullmatch(r"\d+(\.\d+)?", toks[1][1])):
+            if len(toks) == want:
+                cur = {"cols": [[t] for _, t in toks], "mid": [s + len(t) / 2 for s, t in toks]}
+                rows.append(cur)
+                continue
+            bad, cur = bad + 1, None
+            continue
+        if cur is None or not toks or "Page No" in line or re.search(r"\bRank\b|Seats Allotment|Round 1\s", line):
+            if toks and ("Page No" in line or "Seats Allotment" in line):
+                cur = None          # a page break ends the row; its wrapped text does not cross pages
+            continue
+        for s, t in toks:           # wrapped text goes to the column whose centre is nearest
+            i = min(range(len(cur["mid"])), key=lambda j: abs(cur["mid"][j] - (s + len(t) / 2)))
+            cur["cols"][i].append(t)
+    out = []
+    for r in rows:
+        rank = float(r["cols"][sno][0])      # MCC gives late-added candidates ranks like 13767.5
+        rank = int(rank) if rank.is_integer() else rank
+        c = [" ".join(x) for x in r["cols"]][sno + 1 + roll:]
+        blocks = [dict(zip(("quota", "institute", "course", "remark"), c[4 * j:4 * j + 4])) for j in range(k - 1)]
+        f = c[4 * (k - 1):]
+        blocks.append({"quota": f[0], "institute": f[1], "course": f[2], "category": f[3], "candidate_category": f[4], "remark": f[-1]})
+        out.append({"rank": rank, "blocks": blocks})
+    return out, bad
+
+
+_MCC_QUOTA = ["All India", "Open Seat Quota", "Deemed/Paid Seats Quota", "Delhi University Quota", "IP University Quota",
+              "Non-Resident Indian", "Employees State Insurance Scheme(ESI)", "Employees State Insurance Scheme Nursing Quota (ESI-IP Quota Nursing)",
+              "B.Sc Nursing All India", "B.Sc Nursing Delhi NCR", "B.Sc Nursing Delhi NCR CW Quota", "B.Sc Nursing IP CW Quota",
+              "Jain Minority Quota", "Muslim Minority Quota", "Muslim Quota", "Muslim OBC Quota", "Muslim ST Quota", "Muslim Women Quota",
+              "Aligarh Muslim University (AMU) Quota", "Non-Resident Indian(AMU)Quota", "(AMU) Self finance All India", "(AMU)Self finance internal",
+              "Internal -Puducherry UT Domicile", "Jamia Internal Quota", "Non-Resident Indian(Jamia)Quota", "Foreign Country Quota",
+              "Delhi NCR Children/Widows of Personnel of the Armed Forces (CW) DU Quota",
+              "Delhi NCR Children/Widows of Personnel of the Armed Forces (CW) IP Quota"]
+_letters = lambda t: re.sub(r"[^a-z0-9]", "", t.lower())   # wrapped cells split words ("Employee s"): compare letters only
+_MCC_QKEY = sorted(((_letters(q), q) for q in _MCC_QUOTA), key=lambda x: -len(x[0]))
+
+
+def mcc_seat(b):
+    """(quota, institute key, course, category) of an allotment block, or None. Address text that wrapped into the quota cell is dropped."""
+    cat = re.sub(r"\s+", " ", b.get("category", "")).strip()
+    if not re.fullmatch(r"(Open|OBC|SC|ST|EWS)( PwD)?", cat):
+        return None
+    q = _letters(b["quota"])
+    quota = next((name for k, name in _MCC_QKEY if q.startswith(k)), None)
+    course = {"mbbs": "MBBS", "bds": "BDS"}.get(_letters(b["course"]), "B.Sc. Nursing" if "nursing" in _letters(b["course"]) else None)
+    if not quota or not course:
+        return None
+    return quota, _letters(",".join(b["institute"].split(",")[:2])), course, cat
+
+
+def mcc_closing(files):
+    """Closing ranks per seat group from one year's main rounds. files: [(round_no, rows)] in round order, each round's own result file.
+    Returns {round_no: {(quota, institute, course, category): [opening, closing, n]}}: round 1 from its own allotments,
+    the last round from every seat held after it (a seat kept from an earlier round takes that round's name and category)."""
+    seat, names = {}, {}            # (round, rank) -> seat of the round's new allotment; institute key -> its name forms
+    for rnd, rows in files:
+        for r in rows:
+            b = r["blocks"][-1]
+            k = mcc_seat(b) if b["institute"] != "-" else None
+            if k:
+                seat[(rnd, r["rank"])] = k
+                names.setdefault(k[1], collections.Counter())[re.sub(r"\s*,\s*", ", ", b["institute"])] += 1
+    last, out = files[-1][0], {}
+    rounds = [rnd for rnd, _ in files]
+    def add(rnd, s, rank):
+        g = out.setdefault(rnd, {}).setdefault(s, [rank, rank, 0])
+        g[0], g[1], g[2] = min(g[0], rank), max(g[1], rank), g[2] + 1
+    for rank_round, s in seat.items():
+        if rank_round[0] == rounds[0]:
+            add(rounds[0], s, rank_round[1])
+    for r in files[-1][1]:
+        held = None
+        for j, b in enumerate(r["blocks"]):
+            if b["institute"] != "-" and not (j < len(r["blocks"]) - 1 and _MCC_LOST.search(b["remark"])):
+                held = (rounds[j], r["rank"])   # the round blocks of the last file are rounds 1..last in order
+        if held in seat:
+            add(last, seat[held], r["rank"])
+    return out, {k: c.most_common(1)[0][0] for k, c in names.items()}

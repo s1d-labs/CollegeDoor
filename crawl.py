@@ -458,7 +458,34 @@ def do_pci(hub, s, p):
     yield from parse.pci(get(hub, s, url, timeout=180, headers={"X-Requested-With": "XMLHttpRequest"}).text, p["list"])
 
 
-KINDS = {"site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+# --- MCC NEET-UG all-India counselling: closing ranks per seat group from the round result PDFs of one year.
+# The PDFs list candidates (some with roll numbers): only the aggregates per seat group are recorded (lab rule 3).
+def do_mcc(hub, s, p):
+    import pypdf
+    files, urls = [], {}
+    for f in p["rounds"]:
+        data, why = _fetch_pdf(hub, s, f["url"])
+        if data is None:
+            raise RuntimeError(f"round {f['round']}: {why}")
+        hub.upload_many([(f"mcc/{p['year']}/round-{f['round']}.pdf", data, "application/pdf")])
+        text = "\n".join(pg.extract_text(extraction_mode="layout") for pg in pypdf.PdfReader(io.BytesIO(data)).pages)
+        rows, bad = parse.mcc_rows(text)
+        hub.metric("rows_read", len(rows)); hub.metric("rows_unread", bad)
+        if not rows:
+            raise RuntimeError(f"round {f['round']}: no rows read")
+        files.append((f["round"], rows)); urls[f["round"]] = f["url"]
+        pause(hub)
+    closing, names = parse.mcc_closing(files)
+    last = files[-1][0]
+    for rnd, groups in closing.items():
+        for (quota, ikey, course, cat), (lo, hi, n) in groups.items():
+            rid = f"{p['year']}/r{rnd}/" + hashlib.sha1(f"{quota}|{ikey}|{course}|{cat}".encode()).hexdigest()[:16]
+            yield rid, {"kind": "mcc", "year": p["year"], "round": rnd, "after_last_round": rnd == last, "quota": quota,
+                        "institute": names[ikey], "institute_key": ikey, "course": course, "category": cat,
+                        "opening_rank": lo, "closing_rank": hi, "seats_filled": n, "source_url": urls[rnd]}
+
+
+KINDS = {"mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

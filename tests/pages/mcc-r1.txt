@@ -1,0 +1,17 @@
+                                                               NEET-UG  Counselling Seats Allotment -2025 Round 1
+
+SNo       Rank         Allotted Quota                                       Allotted Institute                                                 Course               Alloted    Candidate          Remarks
+                                                                                                                                                                   Category     Category
+ 1           1        Open Seat Quota        AIIMS, New Delhi,AIIMS ANSARI NAGAR EAST AUROBINDO MARG NEW DELHI                                  MBBS                 Open       General            Allotted
+48         48        Open Seat Quota         AIIMS, New Delhi,AIIMS ANSARI NAGAR EAST AUROBINDO MARG NEW DELHI                                  MBBS                 Open         OBC              Allotted
+                                                                        110029, Delhi (NCT), 110029
+5249       8175             All India           INDIRA GANDHI GOVT.MEDICAL COLL., NAGPUR,MAYO HOSPITAL CENTRAL                                        MBBS                 OBC           OBC              Allotted
+                                                       AVENUE ROAD NEAR RAM ZULA NAGPUR, Maharashtra, 440018
+7247       13711            All India        Govt Medical College Faizabad ,GANJA PARGANA- HAVELI AWADH, TAHSIL- SADAR                                  MBBS                  EWS          EWS               Allotted
+                                                                   AYODHYA (FAIZABAD), Uttar Pradesh, 224001
+7265      13767.5           All India            Govt Medical college Shivpuri,Near Katha Mill, Gwalior Bypass Highway, Shivpuri,                       MBBS                  EWS          EWS               Allotted
+                                                                               Madhya Pradesh, 473638
+8175       16660            All India         Fakhruddin Ali Ahmed Medical College, Barpeta,Jania Road, Jotigaon, Barpeta, Assam,                        MBBS                  Open         OBC               Allotted
+                                                                                     Assam, 781301
+13711      108820            All India          RIMS, Ongole,BHAGYANAGAR 5TH LANE, RIMS, ONGOLE, PRAKASAM DISTRICT,                                        MBBS                   ST            ST               Allotted
+                                                                     ANDHRA PRADESH, Andhra Pradesh, 523001

@@ -154,6 +154,21 @@ PROJECTS += [
     },
 ]
 
+MCC = "https://cdnbbsr.s3waas.gov.in/s3e0f7a4d0ef9b84b83b693bbf3feb8e6e/uploads/"
+MCC_ROUNDS = {   # year -> final result PDFs of rounds 1-3 (mcc.nic.in archive-ug and current-events-ug, read 2026-12-14)
+    2024: ["2024/08/2024082536.pdf", "2024/09/2024092017.pdf", "2024/10/FinalAllotmentStatusUG_R3_111024_Com_compressed.pdf"],
+    2025: ["2025/08/20250813289226788.pdf", "2025/09/202509182057444522.pdf", "2025/10/202510231856675154.pdf"],
+    2026: ["2026/08/20260824606525705.pdf", "2026/09/20260912351980769.pdf", "2026/10/202610011801857474.pdf"]}
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-mcc", "title": "MCC NEET-UG all-India counselling: opening and closing ranks per seat group (rounds 1 and 3)",
+        "target": "cdnbbsr.s3waas.gov.in", "proxy": "IN", "probe": None,   # a PDF CDN: no page to check
+        "unit_label": "year", "record_label": "seat group",
+        "items": [{"key": str(y), "payload": {"kind": "mcc", "year": y, "expected": 6000,
+                                              "rounds": [{"round": i + 1, "url": MCC + u} for i, u in enumerate(us)]}} for y, us in MCC_ROUNDS.items()],
+    },
+]
+
 PROBES = [
     {"name": f"{FAMILY}:ugc", "url": "https://www.ugc.gov.in/", "expect": "University Grants Commission"},
     {"name": f"{FAMILY}:aicte", "url": "https://facilities.aicte-india.org/dashboard/pages/angulardashboard.php", "expect": "AICTE"},

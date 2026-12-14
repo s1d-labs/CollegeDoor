@@ -205,3 +205,26 @@ def test_dcf_geo():
     assert parse.dcf_geo(page("aishe-dcf.txt")) == {"aishe_code": "C-11974", "lat": 22.51914, "lon": 88.35898, "year": 2020}
     assert parse.dcf_geo("AISHE Code: C-1\nLongitude(in degree) 0.0\nLatitude(in degree) 0.0") is None
     assert [l["topic"] for l in parse.site_links('<a href="/d.pdf">AISHE DCF 2021-22</a><a href="/c.pdf">AISHE Certificate</a>', "http://a.in/")] == ["aishe"]
+
+
+def test_mcc():
+    r1, bad = parse.mcc_rows((PAGES / "mcc-r1.txt").read_text())
+    assert bad == 0 and [r["rank"] for r in r1] == [1, 48, 8175, 13711, 13767.5, 16660, 108820]
+    assert r1[1]["blocks"][-1]["institute"].endswith("110029, Delhi (NCT), 110029") and r1[1]["blocks"][-1]["category"] == "Open"
+    r3, bad = parse.mcc_rows((PAGES / "mcc-r3.txt").read_text())
+    assert bad == 0 and len(r3) == 6 and len(r3[0]["blocks"]) == 3
+    assert r3[1]["blocks"][2]["institute"].startswith("GOVT. MEDICAL COLLEGE,PATIALA") and r3[1]["blocks"][2]["remark"] == "Upgraded"
+    closing, names = parse.mcc_closing([(1, r1), (2, []), (3, r3)])
+    aiims = ("Open Seat Quota", parse._letters("AIIMS, New Delhi"), "MBBS", "Open")
+    assert closing[1][aiims] == [1, 48, 2]
+    final = {names[k[1]].split(",")[0]: (k[3], v) for k, v in closing[3].items()}
+    assert final["AIIMS"] == ("Open", [1, 1, 1])                    # kept its round 1 seat
+    assert final["GOVT. MEDICAL COLLEGE"] == ("Open", [393, 393, 1])   # upgraded in round 3
+    assert not any(v[1][1] == 744 for v in final.values())             # surrendered, then did not report: no seat
+    assert final["Government Medical College"] == ("EWS", [13767.5, 13767.5, 1])
+    # a roll number column is read past and never returned
+    roll = ("SNo   Rank      RollNo      Alloted Quota      Alloted Institute      Course    Alloted   Candidate   Remarks\n"
+            "                                                                               Category  Category\n"
+            " 1    31235   0000000001     All India     GOVT. DENTAL COLLEGE, SHIMLA,X     BDS     Open     EWS     Allotted\n")
+    rows, bad = parse.mcc_rows(roll)
+    assert rows[0]["rank"] == 31235 and "0000000001" not in repr(rows)
