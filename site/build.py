@@ -456,6 +456,76 @@ def build(exp, out):
             n_inst[ik] = [len(n_inst), mname[ik], m_link.get(ik, (None,))[0]]
         nrows.append([n_inst[ik][0], NEET_Q.index(quota), course, cat, v[(ny, 3)], v.get((ny, 1)), v.get((ny - 1, 3))])
     neet = {"year": ny, "quotas": NEET_Q, "inst": [x[1:] for x in sorted(n_inst.values())], "rows": nrows}
+
+    # MHT-CET predictor: Maharashtra CET Cell CAP cut-offs. Per seat (choice code + category code): the lowest closing percentile over
+    # the CAP rounds of the latest year, round 1 of that year and the lowest of the year before. Defence, orphan, minority and TFWS seats
+    # need proofs of status and are left out.
+    mh_pct = collections.defaultdict(dict)    # (choice code, seat code) -> {(year, round): percentile}
+    ai_pct = collections.defaultdict(dict)    # choice code -> {(year, round): (percentile, exam)}
+    mh_info = {}
+    for k, d in rows(exp / "mhtcet.tsv"):
+        code = d["choice_code"]
+        if d["list"] == "AI":
+            ai_pct[code][(d["year"], d["round"])] = (d["percentile"], d.get("exam"))
+            mh_info.setdefault(code, {"institute_code": d["institute_code"], "institute": d["institute"]})
+            continue
+        mh_info[code] = {x: d.get(x) for x in ("institute_code", "institute", "course", "home_university", "status")}
+        for lv in d["levels"]:
+            for st in lv["stages"]:
+                for sc, (_, pc) in st["cutoff"].items():
+                    if not re.match(r"(DEF|ORPHAN|MI$|TFWS)", sc):
+                        old_ = mh_pct[(code, sc)].get((d["year"], d["round"]))
+                        mh_pct[(code, sc)][(d["year"], d["round"])] = pc if old_ is None else min(old_, pc)
+    my = max((y for v in mh_pct.values() for y, _ in v), default=None)
+    mi_names = {}
+    for code, inf in mh_info.items():
+        mi_names.setdefault(inf["institute_code"], inf["institute"])
+    n_link, mh_stats = link([{"id": n, "name": n, "addr": town_of(n), "state": "Maharashtra"} for n in set(mi_names.values())], colleges, by_state)
+    mh_link = {ic: n_link[n] for ic, n in mi_names.items() if n in n_link}
+    m_inst, m_course, m_hu, mrows, arows = {}, {}, {}, [], []
+    def mi(code):
+        ic = mh_info[code]["institute_code"]
+        if ic not in m_inst:
+            m_inst[ic] = [len(m_inst), mi_names[ic], mh_link.get(ic, (None,))[0]]
+        return m_inst[ic][0]
+    for (code, sc), v in sorted(mh_pct.items()):
+        latest = [pc for (y, r), pc in v.items() if y == my]
+        if not latest or not mh_info[code].get("course"):
+            continue
+        prev = [pc for (y, r), pc in v.items() if y == my - 1]
+        inf = mh_info[code]
+        mrows.append([mi(code), m_course.setdefault(inf["course"], len(m_course)), m_hu.setdefault(inf.get("home_university") or "", len(m_hu)),
+                      sc, min(latest), v.get((my, 1)), min(prev) if prev else None])
+    for code, v in sorted(ai_pct.items()):
+        latest = [x for (y, r), x in v.items() if y == my]
+        if not latest or not mh_info.get(code, {}).get("course"):
+            continue
+        prev = [x[0] for (y, r), x in v.items() if y == my - 1]
+        lo = min(latest)
+        arows.append([mi(code), m_course.setdefault(mh_info[code]["course"], len(m_course)), lo[1], lo[0], v.get((my, 1), (None,))[0], min(prev) if prev else None])
+    # WBJEE predictor (NIC opening / closing rank report): WBJEE seats only (JEE(Main) seats in Bengal use the JEE Main rank),
+    # closing rank of the last round of the latest year, round 1, and the last round of the year before. TFW seats need an income proof.
+    wb = collections.defaultdict(dict)    # (institute, program, quota, category) -> {(year, round): closing}
+    for k, d in rows(exp / "state-orcr.tsv"):
+        if d.get("board") == "wbjee" and d.get("seat_type") == "WBJEE Seats" and d.get("category") != "Tuition Fee Waiver" and isinstance(d.get("closing_rank"), int):
+            wb[(d["institute"], d["program"], d["quota"], d["category"])][(d["year"], int(re.sub(r"\D", "", d["round"]) or 0))] = d["closing_rank"]
+    wy = max((y for v in wb.values() for y, _ in v), default=None)
+    w_names = {k[0] for k in wb}
+    w_link, w_stats = link([{"id": n, "name": n, "addr": town_of(n), "state": "West Bengal"} for n in w_names], colleges, by_state)
+    w_inst, w_prog, wrows = {}, {}, []
+    for (inst, prog, quota, cat), v in sorted(wb.items()):
+        last = max((r for y, r in v if y == wy), default=None)
+        if last is None:
+            continue
+        prev = max((r for y, r in v if y == wy - 1), default=None)
+        if inst not in w_inst:
+            w_inst[inst] = [len(w_inst), inst, w_link.get(inst, (None,))[0]]
+        wrows.append([w_inst[inst][0], w_prog.setdefault(prog, len(w_prog)), quota, cat, v[(wy, last)], last, v.get((wy, 1)), v.get((wy - 1, prev)) if prev else None])
+    wbjee = {"year": wy, "inst": [x[1:] for x in sorted(w_inst.values())], "prog": list(w_prog), "rows": wrows}
+    print(f"wbjee predictor: {len(wrows)} seats of {len(w_inst)} institutes, {wy}; {sum(1 for x in w_inst.values() if x[2])} linked; {dict(w_stats)}")
+    mht = {"year": my, "inst": [x[1:] for x in sorted(m_inst.values())], "course": list(m_course), "hu": list(m_hu), "rows": mrows, "ai": arows}
+    print(f"mhtcet predictor: {len(mrows)} state seats, {len(arows)} all-India seats, {len(m_inst)} institutes, {my}; "
+          f"{sum(1 for x in m_inst.values() if x[2])} linked; {dict(mh_stats)}")
     print(f"neet predictor: {len(nrows)} seat groups of {len(n_inst)} institutes, {ny}; {sum(1 for x in n_inst.values() if x[2])} linked; {dict(m_stats)}")
 
     # NMC: MBBS seats and PG courses of medical colleges, matched by name inside the state (indicator).
@@ -644,6 +714,8 @@ def build(exp, out):
     dump(out / "data" / "percentile.json", pct)
     dump(out / "data" / "predict.json", predict)
     dump(out / "data" / "neet.json", neet)
+    dump(out / "data" / "mhtcet.json", mht)
+    dump(out / "data" / "wbjee.json", wbjee)
     dump(out / "data" / "boards.json", json.loads(BOARDS.read_text()) if BOARDS.exists() else {})
     dump(out / "data" / "states.json", {s: dict(d.most_common()) for s, d in sorted(states.items())})
     n_reddit = len({v["id"] for vs in voices.values() for v in vs})

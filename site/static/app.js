@@ -603,11 +603,19 @@ async function predict() {
   $("#pnote").innerHTML = `JoSAA ${P.year}: closing rank of the last round for each seat, with round 1 of ${P.year} and the last round of ${P.year - 1} for comparison. Source: <a href="https://josaa.nic.in/" rel="noopener">JoSAA</a> opening and closing ranks. Closing ranks move every year: this shows last year, it does not promise a seat.`;
   const cat = $("#pcat"), catl = $("#pcatl"), exam = $("#pexam");
   let N = null;   // NEET seats, loaded when NEET is chosen
+  let M = null;   // MHT-CET seats, loaded when MHT-CET is chosen
   cat.onchange = exam.onchange = () => {
-    const neet = exam.value === "neet";   // MCC allots every seat by the all-India rank: no category rank, gender or home state
-    catl.hidden = neet || cat.value === "OPEN";
+    const neet = exam.value === "neet", mh = exam.value === "mhtcet";   // MCC allots every seat by the all-India rank: no category rank, gender or home state
+    catl.hidden = neet || mh || cat.value === "OPEN";
     for (const id of ["#pgen", "#pstate"]) $(id).closest("label").hidden = neet;
-    $("#pcrlt").textContent = neet ? "NEET all-India rank" : "Common rank (CRL)";
+    $("#phul").hidden = !mh;
+    for (const o of cat.querySelectorAll("[data-mh]")) o.hidden = !mh;
+    if (!mh && cat.selectedOptions[0]?.hasAttribute("data-mh")) cat.value = "OPEN";
+    $("#pcrl").step = mh ? "any" : "1";
+    const wbj = exam.value === "wbjee";
+    if (wbj) catl.hidden = true;   // WBJEE category seats are ranked by the general merit rank
+    $("#pcrlt").textContent = neet ? "NEET all-India rank" : mh ? "MHT-CET percentile (JEE Main percentile for all-India seats)" : wbj ? "WBJEE general merit rank" : "Common rank (CRL)";
+    if (mh && !M) getJSON("data/mhtcet.json").then(d => { M = d; $("#phu").insertAdjacentHTML("beforeend", d.hu.filter(h => h && !/autonomous/i.test(h)).sort().map(h => `<option>${esc(h)}</option>`).join("")); if (qs.get("hu")) $("#phu").value = qs.get("hu"); });
   };
   const qs = new URLSearchParams(location.search);
   for (const [k, id] of [["exam", "#pexam"], ["crl", "#pcrl"], ["cat", "#pcat"], ["cr", "#pcr"], ["g", "#pgen"], ["state", "#pstate"], ["prog", "#pprog"]]) if (qs.get(k)) $(id).value = qs.get(k);
@@ -635,7 +643,66 @@ async function predict() {
       : `<p class="empty">No MCC all-India seat closed at or past this rank after round 3 of ${N.year}. State counselling fills the 85% state quota seats.</p>`;
     $("#pnote").innerHTML = `MCC NEET-UG ${N.year}: closing all-India rank of each seat after round 3, the last main round, with round 1 and the year before. Source: <a href="https://mcc.nic.in/" rel="noopener">Medical Counselling Committee</a> allotment results. Only quotas open to every candidate are shown; stray rounds are left out. Closing ranks move every year.`;
   };
+  const mhShow = async () => {
+    const P = +$("#pcrl").value, c = { "OBC-NCL": "OBC" }[cat.value] || cat.value, pwd = $("#ppwd").checked, lady = $("#pgen").value === "F",
+      st = $("#pstate").value, hu = $("#phu").value, want = $("#pprog").value.trim().toLowerCase(), ai = st && st !== "Maharashtra";
+    if (!(P > 0 && P <= 100)) { $("#pout").innerHTML = `<p class="empty">Give your MHT-CET percentile (0 to 100) to see seats.</p>`; return; }
+    history.replaceState(null, "", "?" + new URLSearchParams({ exam: "mhtcet", crl: P, cat: cat.value, ...(pwd ? { pwd: 1 } : {}), g: $("#pgen").value, ...(st ? { state: st } : {}), ...(hu ? { hu } : {}), ...(want ? { prog: want } : {}) }));
+    if (!M) { const stop = loading($("#pout"), "Loading CET Cell cut-offs"); M = await getJSON("data/mhtcet.json").finally(stop); }
+    const ok = (code, chu) => {   // seat code: G/L + category + S (state) / H (home university) / O (other than home university)
+      if (code === "EWS") return c === "EWS";
+      const m = code.match(/^(PWD)?([GL])?(OPEN|OBC|SC|ST|VJ|NT1|NT2|NT3|SEBC)([SHO])$/);
+      if (!m || (m[1] && !pwd) || (m[2] === "L" && !lady) || (m[3] !== "OPEN" && m[3] !== c)) return false;
+      return m[4] === "S" || (hu && (m[4] === "H" ? chu === hu : chu !== hu));
+    };
+    const out = [], r = 100 - P;
+    const add = (ii, ci, seat, pc, r1, prev) => {
+      const close = 100 - pc;
+      if (r > close * 1.1 + 0.05) return;
+      const [iname, code] = M.inst[ii], course = M.course[ci];
+      if (want && !course.toLowerCase().includes(want) && !iname.toLowerCase().includes(want)) return;
+      out.push({ iname, code, course, seat, pc, r1, prev, chance: r <= close * 0.9 ? "Likely" : r <= close ? "Possible" : "Stretch" });
+    };
+    if (ai) for (const [ii, ci, ex, pc, r1, prev] of M.ai) add(ii, ci, `All India${ex ? ` (${ex})` : ""}`, pc, r1, prev);
+    else for (const [ii, ci, hi, seat, pc, r1, prev] of M.rows) if (ok(seat, M.hu[hi])) add(ii, ci, seat, pc, r1, prev);
+    out.sort((a, b) => b.pc - a.pc);
+    const n = { Likely: 0, Possible: 0, Stretch: 0 }; out.forEach(o => n[o.chance]++);
+    const pf = x => x == null ? "" : x.toFixed(2);
+    $("#pout").innerHTML = out.length ? `<p class="small">${fmt(out.length)} seats: ${n.Likely} likely, ${n.Possible} possible, ${n.Stretch} stretch. The most sought seats come first.${!ai && !hu ? " Choose your home university to see home-university seats." : ""}</p>
+      ${table(["Chance", "Institute", "Course", "Seat", `#Lowest ${M.year}`, `#CAP 1`, `#Lowest ${M.year - 1}`], out.slice(0, 400).map(o => `<tr><td><span class="chance ${o.chance.toLowerCase()}">${o.chance}</span></td>
+        <td>${o.code ? `<a href="${link(o.code)}">${esc(o.iname)}</a>` : esc(o.iname)}</td><td>${esc(o.course)}</td><td>${esc(o.seat)}</td>
+        <td class="num">${pf(o.pc)}</td><td class="num">${pf(o.r1)}</td><td class="num">${pf(o.prev)}</td></tr>`).join(""))}
+      ${out.length > 400 ? `<p class="small">The first 400 of ${fmt(out.length)} are shown. Type a course or college name to narrow the list.</p>` : ""}`
+      : `<p class="empty">No CAP seat closed at or below this percentile in ${M.year}${want ? " for that course" : ""}.</p>`;
+    $("#pnote").innerHTML = `Maharashtra CET Cell ${M.year}: the lowest closing percentile of each seat over the CAP rounds, with CAP round 1 and the year before. Seat codes: G general, L ladies; S state level, H home university, O other than home university. A home state other than Maharashtra shows the all-India seats (15%). Source: <a href="https://fe2026.mahacet.org/" rel="noopener">State CET Cell</a> cut-off lists. Defence, orphan, minority and TFWS seats are not shown.`;
+  };
+  let W = null;
+  const wbShow = async () => {
+    const rank = +$("#pcrl").value, c = { "OBC-NCL": "OBC" }[cat.value] || cat.value, pwd = $("#ppwd").checked, st = $("#pstate").value, want = $("#pprog").value.trim().toLowerCase();
+    if (!rank) { $("#pout").innerHTML = `<p class="empty">Give your WBJEE general merit rank to see seats.</p>`; return; }
+    history.replaceState(null, "", "?" + new URLSearchParams({ exam: "wbjee", crl: rank, cat: cat.value, ...(pwd ? { pwd: 1 } : {}), ...(st ? { state: st } : {}), ...(want ? { prog: want } : {}) }));
+    if (!W) { const stop = loading($("#pout"), "Loading WBJEE closing ranks"); W = await getJSON("data/wbjee.json").finally(stop); }
+    const cats = new Set(["Open", ...(pwd ? ["Open (PwD)"] : []), ...(c !== "OPEN" ? [c, ...(pwd ? [`${c} (PwD)`] : [])] : [])]);
+    const out = [];
+    for (const [ii, pi, quota, seat, close, round, r1, prev] of W.rows) {
+      if (!cats.has(seat) || (quota === "Home State" && st !== "West Bengal") || rank > close * 1.1) continue;
+      const [iname, code] = W.inst[ii], prog = W.prog[pi];
+      if (want && !prog.toLowerCase().includes(want) && !iname.toLowerCase().includes(want)) continue;
+      out.push({ iname, code, prog, quota, seat, close, round, r1, prev, chance: rank <= close * 0.9 ? "Likely" : rank <= close ? "Possible" : "Stretch" });
+    }
+    out.sort((a, b) => a.close - b.close);
+    const n = { Likely: 0, Possible: 0, Stretch: 0 }; out.forEach(o => n[o.chance]++);
+    $("#pout").innerHTML = out.length ? `<p class="small">${fmt(out.length)} seats: ${n.Likely} likely, ${n.Possible} possible, ${n.Stretch} stretch. The most sought seats come first.${st === "West Bengal" ? "" : " Choose West Bengal as your home state to see home-state seats."}</p>
+      ${table(["Chance", "Institute", "Course", "Seat", `#Closed ${W.year}`, `#Round 1`, `#Closed ${W.year - 1}`], out.slice(0, 400).map(o => `<tr><td><span class="chance ${o.chance.toLowerCase()}">${o.chance}</span></td>
+        <td>${o.code ? `<a href="${link(o.code)}">${esc(o.iname)}</a>` : esc(o.iname)}</td><td>${esc(o.prog)}</td><td>${esc(o.quota)} · ${esc(o.seat)}</td>
+        <td class="num">${fmt(o.close)}<small> r${o.round}</small></td><td class="num">${o.r1 ? fmt(o.r1) : ""}</td><td class="num">${o.prev ? fmt(o.prev) : ""}</td></tr>`).join(""))}
+      ${out.length > 400 ? `<p class="small">The first 400 of ${fmt(out.length)} are shown. Type a course or college name to narrow the list.</p>` : ""}`
+      : `<p class="empty">No WBJEE seat closed at or past this rank in ${W.year}${want ? " for that course" : ""}.</p>`;
+    $("#pnote").innerHTML = `WBJEE ${W.year}: closing general merit rank of each WBJEE seat in the last round, with round 1 and the year before. Source: <a href="https://wbjeeb.nic.in/" rel="noopener">WBJEE Board</a> opening and closing rank report. Seats for JEE Main ranks and tuition fee waiver seats are not shown.`;
+  };
   const show = () => {
+    if (exam.value === "wbjee") return wbShow();
+    if (exam.value === "mhtcet") return mhShow();
     if (exam.value === "neet") return neetShow();
     const exam_ = $("#pexam").value, crl = +$("#pcrl").value, c = cat.value, cr = +$("#pcr").value || 0, pwd = $("#ppwd").checked,
       g = $("#pgen").value, st = $("#pstate").value, want = $("#pprog").value.trim().toLowerCase();

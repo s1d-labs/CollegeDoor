@@ -228,3 +228,27 @@ def test_mcc():
             " 1    31235   0000000001     All India     GOVT. DENTAL COLLEGE, SHIMLA,X     BDS     Open     EWS     Allotted\n")
     rows, bad = parse.mcc_rows(roll)
     assert rows[0]["rank"] == 31235 and "0000000001" not in repr(rows)
+
+
+def test_mhtcet():
+    recs, bad = parse.mhtcet((PAGES / "mhtcet-mh.txt").read_text())
+    d = dict(recs)
+    assert bad == 0 and list(d) == ["0100219110", "0100224210", "0111799510"]
+    cse = d["0100224210"]
+    assert cse["institute"] == "Government College of Engineering, Amravati" and cse["status"] == "Government Autonomous"
+    assert cse["levels"][0]["level"] == "State Level" and cse["levels"][0]["stages"][0]["cutoff"]["GOPENS"] == [10819, 97.4547994]
+    other = d["0111799510"]["levels"][1]["stages"][0]["cutoff"]   # LNT3O is empty in this stage: the cells after it keep their columns
+    assert other["LOPENO"] == [165583, 53.1039032] and other["LOBCO"] == [182170, 45.6611497] and "LNT3O" not in other
+    ai = dict(parse.mhtcet_ai((PAGES / "mhtcet-ai.txt").read_text()))
+    assert ai["0110124210"] == {"merit": 15943, "percentile": 86.586855, "institute_code": "01101", "exam": "JEE Main", "seat_type": "AI",
+                                "institute": "Shri Sant Gajanan Maharaj College of Engineering,Shegaon"}
+    assert ai["1637299550F"]["merit"] == 122102 and ai["1637299550F"]["exam"] == "MHT-CET"   # serial number "2,004"
+
+
+def test_nic_orcr():
+    rows = parse.nic_orcr((PAGES / "wbjee-orcr.html").read_text(), 2026, "wbjee")
+    assert len(rows) == 4 and len({k for k, _ in rows}) == 4
+    rid, d = rows[0]
+    assert rid.startswith("wbjee/2026/r1/") and d["institute"] == "Cooch Behar Government Engineering College, Cooch Behar"
+    assert (d["quota"], d["category"], d["opening_rank"], d["closing_rank"]) == ("Home State", "OBC", 13656, 15198)
+    assert rows[-1][0].startswith("wbjee/2026/r3/") and rows[-1][1]["category"] == "Open (PwD)"

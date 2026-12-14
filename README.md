@@ -32,6 +32,8 @@ Checked on 2026-12-13, before the build.
 | `collegedoor-aicte` | AICTE (facilities.aicte-india.org) | approved institutes of each academic year (13,088 in 2024-25); approved courses and intake of each 2025-26 institute | 15 years (2012-13 to 2026-27) + 53 batches of 250 institutes |
 | `collegedoor-sites` | College websites (56,160 distinct sites of 64,025 AISHE colleges) | links to NAAC, NIRF, placement, fee and admission pages; placement counts from NAAC SSR and AQAR reports and NIRF data PDFs that the college posts (docs/SOURCE.md section 6) | one item per site |
 | `collegedoor-mcc` | Medical Counselling Committee (mcc.nic.in result PDFs) | opening and closing NEET-UG all-India rank per institute, quota, course and category: round 1, and the seats held after round 3 (docs/SOURCE.md section 12) | 3 years (2024-2026) |
+| `collegedoor-mhtcet` | Maharashtra State CET Cell (fe2026.mahacet.org cut-off PDFs) | closing merit number and percentile per choice code (institute + course), seat level, category code and stage; all-India seat cut-offs with the exam (docs/SOURCE.md section 13) | 28 lists (2023-2026, CAP rounds 1-4, Maharashtra and all-India) |
+| `collegedoor-state-orcr` | State counselling on the NIC framework (admissions.nic.in): WBJEE | opening and closing rank per round, institute, program, seat type, quota and category (docs/SOURCE.md section 14) | 3 years (2024-2026) |
 | `collegedoor-pci` | Pharmacy Council of India (www.pci.gov.in) | approved pharmacy institutions: 2,228 B.Pharm, 5,128 D.Pharm, 458 Pharm.D, 1,364 M.Pharm and 4 smaller lists; course, intake and session from the decision text (docs/SOURCE.md section 10) | 8 lists |
 
 Record ids:

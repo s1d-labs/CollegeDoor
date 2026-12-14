@@ -1,0 +1,100 @@
+01002 - Government College of Engineering, Amravati
+
+0100219110 - Civil Engineering
+Status: Government Autonomous Home University : Autonomous Institute
+
+  State Level
+
+      Stage       GOPENS          GSCS            GSTS            GVJS          GNT1S          GNT2S          GNT3S            GOBCS          GSEBCS         LOPENS           LSCS           LSTS          LOBCS         LSEBCS       PWDOPENS       PWDOBCS        DEFOPENS        DEFOBCS          TFWS         PWDRSTS        DEFRSCS           EWS
+
+
+
+       I      34692          59898           83081          42419          37979          49413          38815             39541          43228          29259          48878          78065          31224          43376          56918          197479         81290          192421         24536          156087         183913         65351
+              (91.7858261)   (85.6921506)    (79.9864621)   (89.9742931)   (90.9657321)   (88.2458930)   (90.8146472)      (90.5704062)   (89.6830085)   (93.0716724)   (88.2977496)   (81.2365306)   (92.5914149)   (89.6590708)   (86.3943435)   (37.1379111)   (80.4716144)   (40.4162412)   (94.2142883)   (57.4188806)   (44.6246246)   (84.3786315)
+
+
+
+
+0100224210 - Computer Science and Engineering
+Status: Government Autonomous Home University : Autonomous Institute
+
+  State Level
+
+      Stage       GOPENS          GSCS            GSTS            GVJS          GNT1S          GNT2S          GNT3S            GOBCS          GSEBCS         LOPENS           LSCS           LSTS           LVJS          LNT2S          LOBCS         LSEBCS       PWDOPENS       PWDOBCS        DEFOPENS        DEFOBCS          TFWS        PWDROBCS      DEFRSEBCS        ORPHANN           EWS
+
+
+
+       I      10819          25008           50959          23172          17689          15117          23605             11530          15607          11694          24712          44994          25385          18446          12639          12778          84508          115669         27653          36828          7025           102725         28409          80210          16040
+              (97.4547994)   (94.0949981)    (87.9216730)   (94.5397112)   (95.8699876)   (96.4812287)   (94.4638756)      (97.3050380)   (96.3586613)   (97.2865960)   (94.1937425)   (89.2656035)   (93.9889579)   (95.6826425)   (97.0303948)   (96.9965870)   (79.4793202)   (70.9390112)   (93.4464908)   (91.2331407)   (98.3765891)   (74.7351841)   (93.2764930)   (80.5793663)   (96.2623043)
+
+
+
+
+01117 - Janata Shikshan Prasarak Mandal’s Babasaheb Naik College Of Engineering, Pusad
+0111799510 - Artificial Intelligence and Data Science
+Status: Un-Aided Home University : Sant Gadge Baba Amravati University
+
+  Home University Seats Allotted to Home University Candidates
+
+      Stage       GOPENH          GSCH            GSTH           GVJH           GNT1H          GNT2H          GNT3H            GOBCH          GSEBCH         LOPENH          LSCH           LNT2H         LOBCH          LSEBCH
+
+
+
+       I      145893         205401          202177         147971         166031         183867         193842            176590         196308         111968         133110         127511         155213         133485
+              (60.9157012)   (31.4943887)    (34.0389056)   (60.4816409)   (52.8745002)   (44.6246246)   (39.1998320)      (48.5585273)   (37.8307719)   (71.9146758)   (65.6970807)   (67.2980865)   (57.6578681)   (65.4837825)
+
+
+
+
+  Other Than Home University Seats Allotted to Other Than Home University Candidates
+
+      Stage      GOPENO           GSCO            GVJO           GNT1O         GOBCO          GSEBCO         LOPENO             LNT3O         LOBCO
+
+
+
+       I      184438         203569          193130         220972         224872         192568         165583                           182170
+              (44.5569356)   (32.7909025)    (39.9665730)   (16.8122355)   (11.0148558)   (40.3692840)   (53.1039032)                     (45.6611497)
+
+
+       II                                                                                                                  170150
+                                                                                                                           (51.7178644)
+
+
+
+  Other Than Home University Seats Allotted to Home University Candidates
+
+      Stage        GNT2O         GOBCO            LSCO
+
+
+
+       I      174988         176995          146255
+              (49.1668381)   (48.1318449)    (60.7738415)
+
+
+
+
+  State Level
+
+      Stage        TFWS            EWS
+
+
+
+       I      152164         217415
+              (58.9637781)   (20.9078498)
+
+
+
+
+                                            Legends: Starting character G-General, L-Ladies, End character H-Home University, O-Other than Home University, S-State Level, AI- All India Seat.
+                                                      Maharashtra State Seats - Cut Off Indicates Maharashtra State General Merit No.; Figures in bracket Indicates Merit Percentile.
+
+
+
+
+                                                                                                1
+
+  D                                                                                                                     Government of Maharashtra
+  i                                                                                                          State Common Entrance Test Cell
+  r                                                                           Cut Off List for Maharashtra & Minority Seats of CAP Round I for Admission to First Year of Four Year
+                                                                 Degree Courses In Engineering and Technology & Master of Engineering and Technology (Integrated 5 Years) for the Year 2026-27
+

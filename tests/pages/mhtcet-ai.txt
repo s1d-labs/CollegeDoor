@@ -1,0 +1,22 @@
+                                                                              Government of Maharashtra
+                                                                      State Common Entrance Test Cell
+                                   Cut Off List for All India Seats of CAP Round - I for Admission to First Year of Four Year Full Time Degree Courses in
+                                                                  Engineering and Technology for the Academic Year 2026-27
+
+
+
+Sr. No       All India         Choice Code                                  Institute Name                                  Course Name               Merit Exam              Type       Seat Type
+              Merit
+
+ 1       15943 (86.5868550)    0110124210    01101 - Shri Sant Gajanan Maharaj College of Engineering,Shegaon           Computer Science and                                  AI to AI      AI
+                                                                                                                                                             JEE
+                                                                                                                            Engineering
+ 2       16890 (85.9036163)    0110124610    01101 - Shri Sant Gajanan Maharaj College of Engineering,Shegaon          Information Technology                                 AI to AI      AI
+                                                                                                                                                             JEE
+
+2,003    52121 (60.7268924)    1637224250F   16372 - Sawkar Women's Institute of Technology                             Computer Science and                             AI to AI      AI
+                                                                                                                                                            JEE
+                                                                                                                            Engineering
+2,004    122102 (85.1749825)   1637299550F   16372 - Sawkar Women's Institute of Technology                            Artificial Intelligence and                       AI to AI      AI
+                                                                                                                                                         MHT-CET
+                                                                                                                              Data Science
