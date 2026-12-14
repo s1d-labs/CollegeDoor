@@ -38,7 +38,9 @@ function chrome() {
     </div>
     <div class="wrap fine">Figures are restated from the records each college filed with AISHE, NAAC, NIRF, JoSAA, NMC and UGC. A figure can be old or wrong.
       Links between a record and a college are made by name where the source gives no AISHE code: each such link is an indicator. Student posts are opinions; usernames are not kept.
-      Nothing here is an official rating. Check anything important with the college before you pay.</div>`;
+      Nothing here is an official rating. Check anything important with the college before you pay.</div>
+    <div class="wrap credit"><a href="https://labs.s1d.me/" rel="noopener"><img src="img/s1d-labs.png" alt="s1d labs" width="85" height="24"></a>
+      <span>A project by <a href="https://labs.s1d.me/" rel="noopener">s1d labs</a> and <a href="https://trideep.vercel.app/" rel="noopener">Trideep Sasmal</a></span></div>`;
   const form = $("#find");
   if (form) wireSearch(form);
 }

@@ -182,6 +182,8 @@ footer.site li { margin: 0 0 8px; }
 footer.site a { color: #E9DCDD; text-decoration: none; }
 footer.site a:hover { color: #fff; text-decoration: underline; }
 footer.site .fine { border-top: 1px solid rgba(255,255,255,.12); padding-block: 20px 30px; font-size: 12.5px; color: #BFAFB1; }
+footer.site .credit { display: flex; align-items: center; gap: 12px; padding-block: 0 26px; font-size: 12.5px; color: #BFAFB1; }
+footer.site .credit img { display: block; height: 24px; width: auto; }
 footer.site .logo b { color: #fff; } footer.site .logo b i { color: #F28D9C; } footer.site .logo small { color: #F28D9C; }
 @media (max-width: 800px) { footer.site .cols { grid-template-columns: 1fr 1fr; } }
 
