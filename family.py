@@ -179,6 +179,7 @@ PROJECTS += [
     {
         "name": f"{FAMILY}-mhtcet", "title": "Maharashtra CET Cell: engineering CAP round cut-offs per choice code, category and stage",
         "target": "fe2026.mahacet.org", "proxy": "IN", "probe": None,   # PDFs on the CET Cell site and its Azure file store
+        "reset_failed": True,   # a runner job that started before this kind existed fails its items with "unknown kind"
         "unit_label": "cut-off list", "record_label": "choice code",
         "items": [{"key": f"{y}-cap{r}-{l.lower()}", "payload": {"kind": "mhtcet", "year": y, "round": r, "list": l, "url": u,
                                                                   "expected": 2000 if l == "MH" else 1500}} for (y, r, l), u in MHT.items()],
@@ -189,6 +190,7 @@ PROJECTS += [
     {
         "name": f"{FAMILY}-state-orcr", "title": "State counselling on the NIC framework: opening and closing ranks (WBJEE)",
         "target": "admissions.nic.in", "proxy": "IN", "probe": None,
+        "reset_failed": True,   # a runner job that started before this kind existed fails its items with "unknown kind"
         "unit_label": "year", "record_label": "seat group",
         # board ids from the WBJEEB OR-CR report links (checked 2026-12-14): 1341124/5/621 for 2024/25/26
         "items": [{"key": f"wbjee-{y}", "payload": {"kind": "nic-orcr", "site": "wbjeeb", "board": "wbjee", "board_id": b, "year": y, "expected": 4000}}
