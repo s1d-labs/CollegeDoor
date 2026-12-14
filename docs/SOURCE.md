@@ -201,11 +201,17 @@ Sources added on 2026-12-14, in the order used (after Wikidata, before OpenStree
   3 nearest districts (section 9), and must be within 80 km of the college's district centre. Names with only generic words
   ("Govt Degree College") are not used. 1,840 colleges placed. Two hand samples of 30: 28 and 30 correct.
 - Each point from a college or a survey must lie within 60 km (80 km for PMGSY) of the centre of the college's AISHE district.
+- AISHE 2015-16 "Basic Information" files (data.gov.in, Government Open Data Licence): the latitude and longitude that each
+  institution gave in its 2015-16 return. Files: `http://data.gov.in/sites/default/files/dataurl07062017/` +
+  `C-2015-DCF-Block_2A-Basic_Information-2015.csv` (colleges, 35,213 rows), `S-2015-DCF-Block_3A-…` (7,154) and `U-2015-DCF-Block_1A-…` (754).
+  The older `/files/ogd20/` path answers 403. Kept in `geo/aishe-2015/` of the data folder.
+  A point is used when it is in India, not a whole-degree default, shared by fewer than 3 codes, within 40 km of the district
+  centre, and the 2015 name is close to today's name (token set ratio ≥ 60). 8,860 colleges placed. This step comes after the
+  AISHE returns and before the college websites.
+  Check against Wikidata (2,546 colleges with both): median distance 3.2 km; 880 within 1 km; 1,409 within 5 km; 577 more than 40 km.
+  The map shows these points in a light colour, like towns, because many colleges typed the town and not the campus.
 
 Not used yet:
-
-- data.gov.in has the AISHE 2015-16 "Basic Information" files with latitude and longitude for each institution.
-  The files answered HTTP 403 to the box on 2026-12-14.
 - Bhuvan (NRSC) has field GPS points of RUSA-funded works at colleges. Each point names the person who uploaded it, with a phone number,
   and the college name is free text. Not collected.
 
@@ -257,3 +263,27 @@ Every join by name is still an indicator, and the college page says so.
 - Result: 2,976 AISHE colleges joined, of 6,662 PCI codes. 224 joins were dropped because two PCI codes landed on one college.
   A hand sample of 25 joins was all correct.
 
+
+## 11. Predictors (built 2026-12-14)
+
+The site has a JoSAA college predictor and a JEE Main marks-to-percentile tool (`predict.html`).
+
+- College predictor: the JoSAA closing ranks of the last year in the hub (2025, last round, 12,129 seats of 128 institutes).
+  IIT seats use the JEE Advanced rank. Other seats use the JEE Main rank. OPEN seats use the common rank; category seats use the category rank.
+  Home-state (HS) and other-state (OS) quotas follow the home state. The method is the same as other open predictors; no code is copied.
+- Marks to percentile: marks at each percentile tier, per shift.
+  - January 2025, April 2025 and January 2026: from AdityaOnam/jee-percentile-predictor (MIT License, commit 8e4bf4a),
+    in `site/vendor/jee-percentile-predictor/` with its licence and `sources.json`. The author compiled them from coaching and community sheets.
+  - April 2026: from AlphaJEE research (alphajeeresearch.pages.dev). The site has no licence. The owner of AlphaJEE gave
+    permission to the owner of this family. Only the aggregate table per shift is kept (`site/vendor/alphajee/`). The page of one candidate's responses is not used.
+  - Rank = (100 − percentile) × 14,75,103 ÷ 100. 14,75,103 candidates appeared in Paper 1 in 2025 (NTA notice of 19 April 2025).
+- Our own shift model (not on the site yet). It predicts the cutoff of a shift from the crowd scores of that shift (AlphaJEE counts).
+  It does not use the shift's own result. Test: leave one shift out; mean error in marks on the tiers 99.9, 99.5, 99, 98, 97, 95, 93, 90.
+
+  | Model | January 2026 | April 2026 |
+  |---|---|---|
+  | AlphaJEE v6a (their backtest, same tiers) | 2.76 | 1.58 |
+  | Crowd score at the same share, plus a mean offset | 4.32 | 1.43 |
+  | The same, mixed with v6a (weight from the other shifts) | 2.82 | 1.34 |
+
+  The model is better than v6a for April 2026 and not better for January 2026. The January crowd sample is smaller.
