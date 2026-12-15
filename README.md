@@ -31,6 +31,8 @@ Checked on 2026-12-13, before the build.
 | `collegedoor-fees-gj` | Gujarat Fee Regulatory Committee, technical (frctech.gujarat.gov.in) | fee per institute and programme for each year of a 3-year block: 769 rows (2023-26), 626 rows (2026-29) | 2 blocks |
 | `collegedoor-aicte` | AICTE (facilities.aicte-india.org) | approved institutes of each academic year (13,088 in 2024-25); approved courses and intake of each 2025-26 institute | 15 years (2012-13 to 2026-27) + 53 batches of 250 institutes |
 | `collegedoor-sites` | College websites (56,160 distinct sites of 64,025 AISHE colleges) | links to NAAC, NIRF, placement, fee and admission pages; placement counts from NAAC SSR and AQAR reports and NIRF data PDFs that the college posts (docs/SOURCE.md section 6) | one item per site |
+| `collegedoor-placement-web` | Placement pages on college websites (links from `collegedoor-sites`) | placed students, offers, companies and pay per year, company and course; no student names (docs/SOURCE.md section 5a) | one item per college (3,882) |
+| `collegedoor-fee-web` | Fee pages and mandatory disclosure pages on college websites (links from `collegedoor-sites`) | fee tables: fee per course or per fee head, with the column headers of the page (docs/SOURCE.md section 5b) | one item per college (4,496) |
 | `collegedoor-mcc` | Medical Counselling Committee (mcc.nic.in result PDFs) | opening and closing NEET-UG all-India rank per institute, quota, course and category: round 1, and the seats held after round 3 (docs/SOURCE.md section 12) | 3 years (2024-2026) |
 | `collegedoor-mhtcet` | Maharashtra State CET Cell (fe2026.mahacet.org cut-off PDFs) | closing merit number and percentile per choice code (institute + course), seat level, category code and stage; all-India seat cut-offs with the exam (docs/SOURCE.md section 13) | 28 lists (2023-2026, CAP rounds 1-4, Maharashtra and all-India) |
 | `collegedoor-kcet` | Karnataka Examinations Authority (KCET cut-off PDFs) | cut-off rank per college, course and category code, for the general and Hyderabad-Karnataka lists (docs/SOURCE.md section 14) | 10 lists (2025-2026) |
@@ -99,7 +101,7 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 
 1. Export the hub records to TSV files (one connection at a time):
    `psql -d scrape_hub -c "\copy (select record_id, data from records where project='collegedoor-aishe') to 'aishe.tsv'"`.
-   Do the same for `naac`, `nirf` and `placement-web` (to `placement-web.tsv`), and for `ws_trideep.collegedoor_reddit_posts` to `reddit-posts.tsv`.
+   Do the same for `naac`, `nirf`, `placement-web` (to `placement-web.tsv`) and `fee-web` (to `fee-web.tsv`), and for `ws_trideep.collegedoor_reddit_posts` to `reddit-posts.tsv`.
 2. Build: `python3 -I site/build.py EXPORT_DIR OUT_DIR`.
 3. Look at it: `cd OUT_DIR && python3 -m http.server 8765`.
 

@@ -455,13 +455,11 @@ def do_college_site(hub, s, p):
 PL_REQUESTS = 8   # pages and PDFs per college
 
 
-def do_placement_web(hub, s, p):
-    """A college's placement pages (links found by do_college_site) and the record files they link to (year lists, statistics).
-    One record per college with what each table gives: counts per year, company and course, and pay. Student names, roll numbers
-    and photos are not kept; the files are not uploaded (most lists name the students)."""
-    code = p["aishe_code"]
-    todo = sorted(p["links"], key=lambda l: not parse._PL_LINK.search(f"{l.get('text', '')} {l['url']}"))
-    todo = [l for l in todo if not parse._PL_SKIP.search(l["url"])]
+def _read_tables(hub, s, links, first, skip, follow, read_html, read_pdf):
+    """Fetch a college's links (and the files those pages link to, from follow(text, url)) and read their tables.
+    At most PL_REQUESTS fetches. Links that match `first` go first; links that match `skip` are left out. -> (tables, tried)."""
+    todo = sorted(links, key=lambda l: not first.search(f"{l.get('text', '')} {l['url']}"))
+    todo = [l for l in todo if not skip.search(l["url"])]
     done, shas, found, tried = set(), set(), [], []
     while todo and len(done) < PL_REQUESTS:
         if STOP.is_set() or time.time() > DEADLINE:
@@ -490,7 +488,7 @@ def do_placement_web(hub, s, p):
                     continue
                 if not r.encoding or r.encoding.lower() == "iso-8859-1":
                     r.encoding = r.apparent_encoding or "utf-8"
-                todo += [x for x in parse.placement_links(r.text, r.url) if x["url"] not in done][:6]
+                todo += [x for x in follow(r.text, r.url) if x["url"] not in done][:6]
         sha = hashlib.sha256(body).hexdigest()
         if sha in shas:   # the same page under www. and without it
             tried.append({"url": l["url"], "result": "same as another link"})
@@ -505,13 +503,31 @@ def do_placement_web(hub, s, p):
             if not text.strip():
                 tried.append({"url": l["url"], "result": "scanned"})   # needs OCR; the URL is kept
                 continue
-            tables = parse.placement_pdf(text, hint)
+            tables = read_pdf(text, hint)
         else:
-            tables = parse.placement_html(r.text, hint)
+            tables = read_html(r.text, hint)
         tried.append({"url": l["url"], "result": f"{len(tables)} tables" if tables else "no table"})
         found += [{**t, "url": l["url"]} for t in tables]
+    return found, tried
+
+
+def do_placement_web(hub, s, p):
+    """A college's placement pages (links found by do_college_site) and the record files they link to (year lists, statistics).
+    One record per college with what each table gives: counts per year, company and course, and pay. Student names, roll numbers
+    and photos are not kept; the files are not uploaded (most lists name the students)."""
+    found, tried = _read_tables(hub, s, p["links"], parse._PL_LINK, parse._PL_SKIP, parse.placement_links,
+                                parse.placement_html, parse.placement_pdf)
     hub.metric("placement_tables", len(found))
-    yield f"placement-web/{code}", {"kind": "placement-web", "aishe_code": code, "tables": found, "tried": tried}
+    yield f"placement-web/{p['aishe_code']}", {"kind": "placement-web", "aishe_code": p["aishe_code"], "tables": found, "tried": tried}
+
+
+def do_fee_web(hub, s, p):
+    """A college's fee pages and mandatory disclosure pages (links found by do_college_site), and the fee files they link to
+    (fee structure, FRA order). One record per college with each fee table: a label column (course or fee head) and the fee
+    columns with their headers, in rupees as the page gives them. Scanned PDFs are listed in `tried` for a later OCR step."""
+    found, tried = _read_tables(hub, s, p["links"], parse._FEE_LINK, parse._FEE_SKIP, parse.fee_links, parse.fee_html, parse.fee_pdf)
+    hub.metric("fee_tables", len(found))
+    yield f"fee-web/{p['aishe_code']}", {"kind": "fee-web", "aishe_code": p["aishe_code"], "tables": found, "tried": tried}
 
 
 def do_site_geo(hub, s, p):
@@ -703,7 +719,7 @@ def do_state_pdf(hub, s, p):
         yield f"{p['board']}/{p['year']}/{p['round']}/{h}", r
 
 
-KINDS = {"placement-web": do_placement_web, "ipmat": do_ipmat, "imu": do_imu, "clat": do_clat, "nic-json": do_nic_json, "state-pdf": do_state_pdf, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+KINDS = {"placement-web": do_placement_web, "fee-web": do_fee_web, "ipmat": do_ipmat, "imu": do_imu, "clat": do_clat, "nic-json": do_nic_json, "state-pdf": do_state_pdf, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

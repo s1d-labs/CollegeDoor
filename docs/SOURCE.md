@@ -150,7 +150,8 @@ Checked, no placement figures per college:
 The project `collegedoor-placement-web` reads the placement pages that `collegedoor-sites` (section 6) found.
 
 - Queue: one item per college with placement links. `data/placement-links.tsv` holds the AISHE code and at most 6 links.
-  On 2026-12-15 it holds 3,111 colleges from the first 20,451 sites. Make it again when more sites are crawled.
+  On 2026-12-15 it held 3,111 colleges from the first 20,451 sites. On 2026-12-16 it holds 3,882 colleges from 24,846 sites.
+  Make it again when more sites are crawled. Setup adds only the new colleges: a college that is in the queue keeps its item.
 - Each item reads at most 8 pages or PDFs: the links, and the year lists and statistics files that the pages link to.
 - The task reads tables in HTML and in PDF text. It knows four forms of table:
   - one row per placed student (company, pay, course, year);
@@ -168,6 +169,26 @@ Record id: `placement-web/<AISHE code>`.
 On the site: the college page shows these tables under Placements, "From the college's website".
 Each table is shown only on the college whose website it is. A website that many colleges share cannot say which college a list belongs to.
 A table of class sizes only (no placed students, offers or pay) is not shown.
+
+### 5b. Fee pages on college websites (built 2026-12-16)
+
+The project `collegedoor-fee-web` reads the fee pages and the mandatory disclosure pages that `collegedoor-sites` (section 6) found.
+
+- Queue: one item per college. `data/fee-links.tsv` holds the AISHE code and at most 6 links: fee links first, then disclosure links.
+  On 2026-12-16 it holds 4,496 colleges and 8,114 links from 24,846 crawled sites. Payment, refund and policy links are left out.
+- Each item reads at most 8 pages or PDFs: the links, and the fee files that the pages link to (fee structure, FRA order, fee chart).
+- A fee table has a label column and one or more fee columns:
+  - the label is a course ("B.Tech CSE") or a fee head ("Tuition Fees");
+  - each fee column keeps its header from the page ("Semester Fee in INR", "II Year", "OBC/EWS (₹)").
+- Fees are in rupees, as the page gives them. A number under 1,000 is a fee only with a rupee mark. A cell with several amounts gives the first.
+- A table is kept only when its header or most of its row labels name a fee. Tables of an institute's accounts (income, cost, salary,
+  fees collected) are left out.
+- Scanned PDFs have no text. The record lists their URL for a later OCR step. PDF tables whose header splits into other columns than
+  the rows are not read.
+- In a sample of 41 fee links from 40 colleges (2026-12-16), 8 links gave a fee table. Most fee PDFs were scanned.
+- The college publishes these fees. Nobody checks them. The state fee committee orders (section 4) are the official fees.
+
+Record id: `fee-web/<AISHE code>`. The site does not show these tables yet.
 
 ## 6. College websites: NAAC reports and NIRF data (built 2026-12-13)
 
