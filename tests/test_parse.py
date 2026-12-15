@@ -245,15 +245,6 @@ def test_mhtcet():
     assert ai["1637299550F"]["merit"] == 122102 and ai["1637299550F"]["exam"] == "MHT-CET"   # serial number "2,004"
 
 
-def test_nic_orcr():
-    rows = parse.nic_orcr((PAGES / "wbjee-orcr.html").read_text(), 2026, "wbjee")
-    assert len(rows) == 4 and len({k for k, _ in rows}) == 4
-    rid, d = rows[0]
-    assert rid.startswith("wbjee/2026/r1/") and d["institute"] == "Cooch Behar Government Engineering College, Cooch Behar"
-    assert (d["quota"], d["category"], d["opening_rank"], d["closing_rank"]) == ("Home State", "OBC", 13656, 15198)
-    assert rows[-1][0].startswith("wbjee/2026/r3/") and rows[-1][1]["category"] == "Open (PwD)"
-
-
 def test_kcet():
     label, seat, rows, bad = parse.kcet((PAGES / "kcet.bbox.html").read_text())
     assert bad == 0 and label.startswith("THIRD ROUND") and "karnataka" in seat

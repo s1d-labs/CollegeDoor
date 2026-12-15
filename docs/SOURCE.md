@@ -356,9 +356,9 @@ A research pass checked the official sites of the state counselling bodies from 
 
 Built:
 
-- WBJEE (West Bengal): `https://admissions.nic.in/wbjeeb/Applicant/report/orcrreport.aspx?boardId=<id>`. One GET gives the whole table of a year.
-  Board ids: 134112421 (2024), 134112521 (2025), 134112621 (2026). Rows: 4,313, 3,020 and 4,757.
-  Project `collegedoor-state-orcr`, kind `nic-orcr`. Other boards on the same NIC report can be added as items.
+- WBJEE (West Bengal): the NIC JSON service (below). Board ids: 134112421 (2024), 134112521 (2025), 134112621 (2026). Rows: 4,313, 3,020 and 4,757.
+  Project `collegedoor-nic`, kind `nic-json`, since 2026-12-15. Before, project `collegedoor-state-orcr` read the HTML report
+  (`orcrreport.aspx`). The two gave the same 4,757 rows and values for 2026. The old project's records stay in the hub.
   The site shows the WBJEE seats only. The JEE(Main) seats in Bengal use the JEE Main rank. Tuition fee waiver seats need an income proof and are not shown.
 
 Built on 2026-12-14 (kind `state-pdf`, one PDF for each queue item; the PDF goes to the bucket at `<board>/<year>/<file>`):
@@ -409,7 +409,7 @@ NIC counselling service:
 
 - `getAgencyBoardInfo` (same address) lists 220 board ids. A board id is the agency (3 digits), the board (2 digits), the year (2 digits) and `21`.
 - `getConfiguredORCRInfo` needs the header `Content-Type: application/json`. The answer is `{"d": "<JSON text>"}` with the board name, the column names and one row for each round, institute, program, quota, category and gender.
-- `nic_boards.json` holds the 2024-2026 boards. It does not hold the school scheme (143), ITI (158), JoSAA (106, project `collegedoor-josaa`) and WBJEE engineering (13411, project `collegedoor-state-orcr`).
+- `nic_boards.json` holds the 2024-2026 boards. It does not hold the school scheme (143), ITI (158) and JoSAA (106, project `collegedoor-josaa`). It holds WBJEE engineering (13411) since 2026-12-15.
 - Ranks of one million and more can come as `1.07888e+006`. Their last digits are lost: those rows get `rank_rounded` and the site does not use them.
 - Two boards (147012521, 147042521) answered `{"d": ""}` (no data) on 2026-12-14.
 - CCMT and CCMN close on a score, not a rank. The site shows them with "higher is better".

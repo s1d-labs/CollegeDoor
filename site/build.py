@@ -99,6 +99,11 @@ def unesc(s):
     return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
 
 
+def worst(old, v, score=False):
+    """A seat listed twice in one round: its closing value is the last one allotted (the highest rank, the lowest score)."""
+    return v if old is None else (min if score else max)(old, v)
+
+
 _ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5}
 
 
@@ -544,9 +549,9 @@ def build(exp, out):
     # WBJEE predictor (NIC opening / closing rank report): WBJEE seats only (JEE(Main) seats in Bengal use the JEE Main rank),
     # closing rank of the last round of the latest year, round 1, and the last round of the year before. TFW seats need an income proof.
     wb = collections.defaultdict(dict)    # (institute, program, quota, category) -> {(year, round): closing}
-    for k, d in rows(exp / "state-orcr.tsv"):
-        if d.get("board") == "wbjee" and d.get("seat_type") == "WBJEE Seats" and d.get("category") != "Tuition Fee Waiver" and isinstance(d.get("closing_rank"), int):
-            wb[(d["institute"], d["program"], d["quota"], d["category"])][(d["year"], int(re.sub(r"\D", "", d["round"]) or 0))] = d["closing_rank"]
+    for k, d in rows(exp / "counselling.tsv"):   # board 13411 of the NIC JSON service (project collegedoor-nic)
+        if d.get("board") == "nic-13411" and d.get("SeatTypeName") == "WBJEE Seats" and d.get("Category") != "Tuition Fee Waiver" and isinstance(d.get("closing_rank"), int):
+            wb[(d["InstituteName"], d["ProgramName"], d["QuotaName"], d["Category"])][(d["year"], int(re.sub(r"\D", "", d["RoundName"]) or 0))] = d["closing_rank"]
     wy = max((y for v in wb.values() for y, _ in v), default=None)
     w_names = {k[0] for k in wb}
     w_link, w_stats = link([{"id": n, "name": n, "addr": town_of(n), "state": "West Bengal"} for n in w_names], colleges, by_state)
@@ -632,7 +637,7 @@ def build(exp, out):
             m = re.fullmatch(r"(UR|OBC|SC|ST|EWS)(?:/X/(OP|F))?(?: \(After Conversion\))?", d.get("category") or "")
             if m:
                 yield "mp", (d["institute"],) * 2, d["branch"], m.group(1), int(m.group(2) == "F"), 0, d["closing_rank"]
-        elif d.get("kind") == "nic-json" and d.get("closing_rank") and not d.get("rank_rounded") and d.get("Category"):
+        elif d.get("kind") == "nic-json" and d.get("closing_rank") and not d.get("rank_rounded") and d.get("Category") and d["board"] != "nic-13411":   # WBJEE: own mode
             pre = d["board_id"][:5]
             name = re.sub(r"\s*-?\s*\b20\d\d(-\d\d)?\b|\s*\[[^\]]*CODE[^\]]*\]", "", d.get("board_name") or "")
             name = re.sub(r"\s*-\s*Counselling$|,\s*Session$", "", name)
@@ -678,8 +683,7 @@ def build(exp, out):
         for ex, (ik, inst), course, seat, fem, cr, v in st_seats(d):
             st_name[(ex, ik)] = " ".join(inst.split())
             cell = st_v[(ex, ik, " ".join(course.split()), seat, fem, cr)]
-            old = cell.get((d["year"], d["round"]))   # a seat listed twice in one round: its closing value is the last one allotted
-            cell[(d["year"], d["round"])] = v if old is None else (min if {**ST_EX, **GEN_EX}[ex].get("score") else max)(old, v)
+            cell[(d["year"], d["round"])] = worst(cell.get((d["year"], d["round"])), v, {**ST_EX, **GEN_EX}[ex].get("score"))
     state = {"exams": {}, "inst": [], "course": [], "rows": {}}
     s_inst, s_course = {}, {}
     for ex, cfg in {**ST_EX, **GEN_EX}.items():

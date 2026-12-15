@@ -133,6 +133,18 @@ def pdf_text(data):
     return "\n".join(pg.extract_text(extraction_mode="layout") for pg in reader.pages)
 
 
+def pdftotext(data, mode="-layout", timeout=600):
+    """poppler's pdftotext on PDF bytes (-layout keeps table columns aligned; -bbox gives word positions as HTML)."""
+    import shutil
+    import subprocess
+    import tempfile
+    if not shutil.which("pdftotext"):
+        raise RuntimeError("pdftotext is not installed (poppler-utils)")
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(data); f.flush()
+        return subprocess.run(["pdftotext", mode, f.name, "-"], capture_output=True, text=True, timeout=timeout, check=True).stdout
+
+
 # --- JoSAA (josaa.admissions.nic.in): opening and closing ranks per year and round (ASP.NET form, 7 postbacks)
 JOSAA = "https://josaa.admissions.nic.in/applicant/seatmatrix/openingclosingrankarchieve.aspx"
 _P = "ctl00$ContentPlaceHolder1$"
@@ -528,14 +540,13 @@ def do_pci(hub, s, p):
 # --- MCC NEET-UG all-India counselling: closing ranks per seat group from the round result PDFs of one year.
 # The PDFs list candidates (some with roll numbers): only the aggregates per seat group are recorded (lab rule 3).
 def do_mcc(hub, s, p):
-    import pypdf
     files, urls = [], {}
     for f in p["rounds"]:
         data, why = _fetch_pdf(hub, s, f["url"])
         if data is None:
             raise RuntimeError(f"round {f['round']}: {why}")
         hub.upload_many([(f"mcc/{p['year']}/round-{f['round']}.pdf", data, "application/pdf")])
-        text = "\n".join(pg.extract_text(extraction_mode="layout") for pg in pypdf.PdfReader(io.BytesIO(data)).pages)
+        text = pdf_text(data)
         rows, bad = parse.mcc_rows(text)
         hub.metric("rows_read", len(rows)); hub.metric("rows_unread", bad)
         if not rows:
@@ -555,18 +566,11 @@ def do_mcc(hub, s, p):
 # --- Maharashtra CET Cell: engineering CAP round cut-offs (closing merit number and percentile per choice code, category and stage).
 # pdftotext keeps the table columns aligned (pypdf drifts about one character per column); scrape.json setup installs poppler-utils.
 def do_mhtcet(hub, s, p):
-    import shutil
-    import subprocess
-    import tempfile
-    if not shutil.which("pdftotext"):
-        raise RuntimeError("pdftotext is not installed (poppler-utils)")
     data, why = _fetch_pdf(hub, s, p["url"])
     if data is None:
         raise RuntimeError(why)
     hub.upload_many([(f"mhtcet/{p['year']}/{p['url'].rsplit('/', 1)[-1]}", data, "application/pdf")])
-    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
-        f.write(data); f.flush()
-        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, timeout=600, check=True).stdout
+    text = pdftotext(data)
     base = {"kind": "mhtcet", "year": p["year"], "round": p["round"], "list": p["list"], "source_url": p["url"]}
     if p["list"] == "AI":
         rows = parse.mhtcet_ai(text)
@@ -579,15 +583,7 @@ def do_mhtcet(hub, s, p):
         yield f"{p['year']}/cap{p['round']}/{p['list'].lower()}/{code}", {**base, "choice_code": code, **d}
 
 
-# --- State counselling run on the NIC framework (WBJEE ...): one GET returns the whole opening / closing rank table of a year.
-def do_nic_orcr(hub, s, p):
-    url = f"https://admissions.nic.in/{p['site']}/Applicant/report/orcrreport.aspx?boardId={p['board_id']}"
-    rows = parse.nic_orcr(get(hub, s, url, timeout=300).text, p["year"], p["board"])
-    if not rows:
-        raise Skip("no rank table on the report page")
-    yield from rows
-
-
+# --- Counselling boards on the NIC framework (WBJEE, CSAB, NCHM ...): one JSON call returns the whole opening / closing rank table.
 NIC_API = "https://admissions.nic.in/ecounsapi/admissionapi/api/cmsservice.asmx/getConfiguredORCRInfo?boardId="
 
 
@@ -612,14 +608,10 @@ CLAT = "https://s3.ap-south-1.amazonaws.com/files2026.consortiumofnlus.ac.in/"
 def do_clat(hub, s, p):
     """One CLAT allotment list PDF of one NLU and programme. The file lists candidates by admit card number, so it is not uploaded
     and its rows are not read: only its "Cut-Off Rank Table" becomes records."""
-    import subprocess
-    import tempfile
     data, why = _fetch_pdf(hub, s, CLAT + p["file"])
     if data is None:
         raise RuntimeError(why)
-    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
-        f.write(data); f.flush()
-        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, timeout=300, check=True).stdout
+    text = pdftotext(data)
     title, inst, bad, rows = parse.clat(text)
     hub.metric("rows_unread", bad)
     if not rows:
@@ -641,14 +633,10 @@ IMU = "https://www.imu.edu.in/imunew/uploads/files/admissions/"
 def do_imu(hub, s, p):
     """One IMU CET allotment list. The file names candidates, so it is not uploaded: only counts and CET rank ranges per
     programme & campus, allotted category and special-state seat become records."""
-    import subprocess
-    import tempfile
     data, why = _fetch_pdf(hub, s, IMU + p["file"])
     if data is None:
         raise RuntimeError(why)
-    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
-        f.write(data); f.flush()
-        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, timeout=300, check=True).stdout
+    text = pdftotext(data)
     title, bad, groups = parse.imu(text)
     hub.metric("rows_unread", bad)
     if not groups:
@@ -663,15 +651,11 @@ def do_imu(hub, s, p):
 
 def do_ipmat(hub, s, p):
     """One IPMAT summary PDF (IIM Rohtak summary, IIM Indore RTI summary): cut-off marks and score ranges per category."""
-    import subprocess
-    import tempfile
     data, why = _fetch_pdf(hub, s, p["url"])
     if data is None:
         raise RuntimeError(why)
     hub.upload_many([(f"ipmat/{p['institute']}/{p['year']}/{p['url'].rsplit('/', 1)[-1].replace('%20', '_')}", data, "application/pdf")])
-    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
-        f.write(data); f.flush()
-        text = subprocess.run(["pdftotext", "-layout", f.name, "-"], capture_output=True, text=True, timeout=300, check=True).stdout
+    text = pdftotext(data)
     rows = parse.ipmat(text)
     if not rows:
         raise Skip("no cut-off table read")
@@ -692,19 +676,12 @@ STATE_PDF = {   # fmt -> (pdftotext mode, parser, the fields that name one seat 
 
 
 def do_state_pdf(hub, s, p):
-    import shutil
-    import subprocess
-    import tempfile
-    if not shutil.which("pdftotext"):
-        raise RuntimeError("pdftotext is not installed (poppler-utils)")
     data, why = _fetch_pdf(hub, s, p["url"])
     if data is None:
         raise RuntimeError(why)
     hub.upload_many([(f"{p['board']}/{p['year']}/{p['url'].rsplit('/', 1)[-1].replace(' ', '_')}", data, "application/pdf")])
     mode, fn, key = STATE_PDF[p["fmt"]]
-    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
-        f.write(data); f.flush()
-        text = subprocess.run(["pdftotext", mode, f.name, "-"], capture_output=True, text=True, timeout=600, check=True).stdout
+    text = pdftotext(data, mode)
     base = {k: p[k] for k in ("board", "year", "round", "stage", "stream", "list") if k in p} | {"kind": "state-pdf", "source_url": p["url"]}
     if p["fmt"] == "kcet":
         label, seat, rows, bad = fn(text)
@@ -726,7 +703,7 @@ def do_state_pdf(hub, s, p):
         yield f"{p['board']}/{p['year']}/{p['round']}/{h}", r
 
 
-KINDS = {"placement-web": do_placement_web, "ipmat": do_ipmat, "imu": do_imu, "clat": do_clat, "nic-json": do_nic_json, "state-pdf": do_state_pdf, "nic-orcr": do_nic_orcr, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+KINDS = {"placement-web": do_placement_web, "ipmat": do_ipmat, "imu": do_imu, "clat": do_clat, "nic-json": do_nic_json, "state-pdf": do_state_pdf, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

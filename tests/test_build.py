@@ -84,3 +84,9 @@ def test_rkey_keeps_rounds_apart_and_in_order():
     assert nic("Round 2") < nic("Round 3") < nic("Special Round 2") < nic("National Spot Round") < nic("Stray Round") < nic("Phase-II Round 1")
     assert nic("Special Stray Vacancy Round II") < nic("Special Stray Vacancy Round III")
     assert min(keys) == nic("Round 1") and build.rkey({"kind": "kcet", "round": 3}) == (0, 3)
+
+
+def test_worst_value_in_a_round():
+    assert build.worst(None, 499) == 499
+    assert build.worst(468, 499) == 499 and build.worst(499, 468) == 499   # ranks: the highest rank allotted closes the seat
+    assert build.worst(82.5, 79.0, score=True) == 79.0                     # scores (CCMT, IPMAT): the lowest score
