@@ -160,9 +160,14 @@ The project `collegedoor-placement-web` reads the placement pages that `colleged
   - one row per course.
 - Only counts and pay figures are kept. Student names, roll numbers and photos are not kept. The files are not uploaded.
 - Pay is in lakh rupees a year. A bare number is pay only when the column header gives the unit (LPA, lakh).
+- A pay over 20 times the median of its list is left out of the highest, average and median. In 7 lists (2026-12-15) such a value
+  was a serial number or a misread cell. Those 7 colleges are fetched again (`data/redo.tsv`).
 - Scanned PDFs have no text. The record keeps their URL for a later OCR step.
 - The college publishes these figures. Nobody checks them. A page can show only the good years.
 - In a sample of 54 pages from 37 colleges (2026-12-15), 6 pages gave a table. Most placement pages hold only text, photos or posters.
+
+`data/redo.tsv` lists colleges to fetch again after a parser fix (task, AISHE code, round). Setup adds an item
+`<code>/redo<round>` for each line. It stores its record under the same id, so the new record replaces the flawed one.
 
 Record id: `placement-web/<AISHE code>`.
 
@@ -190,7 +195,10 @@ The project `collegedoor-fee-web` reads the fee pages and the mandatory disclosu
 
 - Each table keeps its context: the headings above it, from the top ('School of Law > B.Com. LL.B.(H) > Annual Tuition Fee').
   On a page with a table for each programme, the programme name is in the context. Records stored before 2026-12-16 00:40 IST
-  have only the nearest heading.
+  have only the nearest heading (see `v` below).
+
+- Records have `"v": 2` since 2026-12-16. Records without it come from the first code: their context holds the link URL and
+  not the headings. The site does not show them, and those colleges are fetched again (`data/redo.tsv`).
 
 Record id: `fee-web/<AISHE code>`.
 

@@ -142,13 +142,23 @@ PROJECTS += [
 # Placement pages on college websites: the placement links that collegedoor-sites found (data/placement-links.tsv: AISHE code,
 # links as JSON), and the year lists and statistics those pages link to. Only counts and pay are kept (parse.placement_table).
 PL_LINKS = [line.split("\t") for line in (HERE / "data" / "placement-links.tsv").read_text().splitlines() if line]
+# data/redo.tsv (task, AISHE code, round): a college to fetch again after a parser fix. The extra item "<code>/redo<round>" stores
+# its record under the same id, so the new record replaces the flawed one (the hub keeps no second copy).
+REDO = [line.split("\t") for line in (HERE / "data" / "redo.tsv").read_text().splitlines() if line]
+
+
+def web_items(kind, links):
+    items = [{"key": c, "payload": {"kind": kind, "aishe_code": c, "links": json.loads(j), "expected": 1}} for c, j in links]
+    by_code = {i["key"]: i for i in items}
+    return items + [{**by_code[c], "key": f"{c}/redo{n}"} for k, c, n in REDO if k == kind and c in by_code]
+
+
 PROJECTS += [
     {
         "name": f"{FAMILY}-placement-web", "title": "Placement records on college websites: counts per year, company and course, and pay",
         "target": "college-placement-pages", "proxy": "", "probe": None,   # thousands of hosts; one label so the hub caps the workers
         "unit_label": "college", "record_label": "college",
-        "items": [{"key": c, "payload": {"kind": "placement-web", "aishe_code": c, "links": json.loads(j), "expected": 1}}
-                  for c, j in PL_LINKS],   # pilot of 5 passed on 2026-12-15 (5 done, 0 failed, no blocks); all seeded
+        "items": web_items("placement-web", PL_LINKS),   # pilot of 5 passed on 2026-12-15 (5 done, 0 failed, no blocks); all seeded
     },
 ]
 
@@ -160,8 +170,7 @@ PROJECTS += [
         "name": f"{FAMILY}-fee-web", "title": "Fees on college websites: fee per course and fee heads, as each college publishes them",
         "target": "college-fee-pages", "proxy": "", "probe": None,   # thousands of hosts; one label so the hub caps the workers
         "unit_label": "college", "record_label": "college",
-        "items": [{"key": c, "payload": {"kind": "fee-web", "aishe_code": c, "links": json.loads(j), "expected": 1}}
-                  for c, j in FEE_LINKS],   # pilot of 5 passed on 2026-12-16 (5 done, 0 failed, 9 requests, no blocks); all seeded
+        "items": web_items("fee-web", FEE_LINKS),   # pilot of 5 passed on 2026-12-16 (5 done, 0 failed, 9 requests, no blocks); all seeded
     },
 ]
 
