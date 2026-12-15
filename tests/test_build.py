@@ -73,3 +73,14 @@ def test_match_name_first_word():
     assert build.match_name("Gori Devi Government College for Women", codes, colleges) == "C-2"   # initials
     assert build.match_name("Shaheed Bhagat Singh Law College", codes, colleges) == "C-3"   # spelling
     assert build.match_name("G Singh Law College", ["C-9"], {"C-9": {"name": "A K Singh Law College", "district": ""}}) is None   # initials differ
+
+
+def test_rkey_keeps_rounds_apart_and_in_order():
+    nic = lambda n: build.rkey({"kind": "nic-json", "RoundName": n})
+    names = ["Round 1", "Round-2", "RoundNo-3", "Additional Round 1", "Special Round 2", "First SPOT Round", "Mop-Up Round",
+             "Stray Vacancy Round", "Special Stray Vacancy Round II", "Phase-II Round 1", "2nd Phase Round 1"]
+    keys = [nic(n) for n in names]
+    assert len(set(keys)) == len(names)   # "Round 2" and "Special Round 2" were both round 2 before 2026-12-15
+    assert nic("Round 2") < nic("Round 3") < nic("Special Round 2") < nic("National Spot Round") < nic("Stray Round") < nic("Phase-II Round 1")
+    assert nic("Special Stray Vacancy Round II") < nic("Special Stray Vacancy Round III")
+    assert min(keys) == nic("Round 1") and build.rkey({"kind": "kcet", "round": 3}) == (0, 3)
