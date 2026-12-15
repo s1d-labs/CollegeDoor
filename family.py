@@ -150,7 +150,8 @@ REDO = [line.split("\t") for line in (HERE / "data" / "redo.tsv").read_text().sp
 def web_items(kind, links):
     items = [{"key": c, "payload": {"kind": kind, "aishe_code": c, "links": json.loads(j), "expected": 1}} for c, j in links]
     by_code = {i["key"]: i for i in items}
-    return items + [{**by_code[c], "key": f"{c}/redo{n}"} for k, c, n in REDO if k == kind and c in by_code]
+    return items + [{**by_code[c], "key": f"{c}/redo{n}", "payload": {**by_code[c]["payload"], "redo": int(n)}}
+                    for k, c, n in REDO if k == kind and c in by_code]
 
 
 PROJECTS += [

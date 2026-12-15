@@ -455,7 +455,7 @@ def do_college_site(hub, s, p):
 PL_REQUESTS = 8   # pages and PDFs per college
 
 
-def _read_tables(hub, s, links, first, skip, follow, read_html, read_pdf):
+def _read_tables(hub, s, links, first, skip, follow, read_html, read_pdf, redo=False):
     """Fetch a college's links (and the files those pages link to, from follow(text, url)) and read their tables.
     At most PL_REQUESTS fetches. Links that match `first` go first; links that match `skip` are left out. -> (tables, tried)."""
     todo = sorted(links, key=lambda l: not first.search(f"{l.get('text', '')} {l['url']}"))
@@ -508,6 +508,8 @@ def _read_tables(hub, s, links, first, skip, follow, read_html, read_pdf):
             tables = read_html(r.text, hint)
         tried.append({"url": l["url"], "result": f"{len(tables)} tables" if tables else "no table"})
         found += [{**t, "url": l["url"]} for t in tables]
+    if redo and not any(x["result"].endswith(("tables", "no table", "scanned", "same as another link", "not html")) for x in tried):
+        raise ValueError("redo read no page; the stored record is kept")   # a site that is down must not blank a record
     return found, tried
 
 
@@ -516,7 +518,7 @@ def do_placement_web(hub, s, p):
     One record per college with what each table gives: counts per year, company and course, and pay. Student names, roll numbers
     and photos are not kept; the files are not uploaded (most lists name the students)."""
     found, tried = _read_tables(hub, s, p["links"], parse._PL_LINK, parse._PL_SKIP, parse.placement_links,
-                                parse.placement_html, parse.placement_pdf)
+                                parse.placement_html, parse.placement_pdf, p.get("redo"))
     hub.metric("placement_tables", len(found))
     yield f"placement-web/{p['aishe_code']}", {"kind": "placement-web", "aishe_code": p["aishe_code"], "tables": found, "tried": tried}
 
@@ -525,7 +527,7 @@ def do_fee_web(hub, s, p):
     """A college's fee pages and mandatory disclosure pages (links found by do_college_site), and the fee files they link to
     (fee structure, FRA order). One record per college with each fee table: a label column (course or fee head) and the fee
     columns with their headers, in rupees as the page gives them. Scanned PDFs are listed in `tried` for a later OCR step."""
-    found, tried = _read_tables(hub, s, p["links"], parse._FEE_LINK, parse._FEE_SKIP, parse.fee_links, parse.fee_html, parse.fee_pdf)
+    found, tried = _read_tables(hub, s, p["links"], parse._FEE_LINK, parse._FEE_SKIP, parse.fee_links, parse.fee_html, parse.fee_pdf, p.get("redo"))
     hub.metric("fee_tables", len(found))
     # v 2 (2026-12-16): tables carry the heading path as context; records without v came from the first code and are redone
     yield f"fee-web/{p['aishe_code']}", {"kind": "fee-web", "v": 2, "aishe_code": p["aishe_code"], "tables": found, "tried": tried}

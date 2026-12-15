@@ -54,3 +54,17 @@ def test_a_failing_item_does_not_stop_the_worker(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["crawl.py"])
     crawl.main()
     assert calls == [("bad", "failed"), ("good", "done"), ("close",)]
+
+
+def test_a_redo_that_reads_no_page_keeps_the_stored_record(monkeypatch):
+    monkeypatch.setattr(crawl, "pause", lambda hub: None)
+    monkeypatch.setattr(crawl, "_site_get", lambda hub, s, url, timeout: (None, "no answer"))
+    hub = type("Hub", (), {"metric": lambda self, *a: None})()
+    item = {"aishe_code": "C-1", "links": [{"url": "https://example.edu.in/fees", "text": "Fees"}]}
+    [(rid, d)] = crawl.do_fee_web(hub, None, item)   # a first fetch stores what it saw
+    assert rid == "fee-web/C-1" and d["tables"] == [] and d["tried"][0]["result"] == "no answer"
+    try:
+        list(crawl.do_fee_web(hub, None, {**item, "redo": 1}))
+        raise AssertionError("a redo with no page read must fail")
+    except ValueError:
+        pass
