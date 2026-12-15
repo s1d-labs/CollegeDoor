@@ -165,6 +165,10 @@ The project `collegedoor-placement-web` reads the placement pages that `colleged
 
 Record id: `placement-web/<AISHE code>`.
 
+On the site: the college page shows these tables under Placements, "From the college's website".
+Each table is shown only on the college whose website it is. A website that many colleges share cannot say which college a list belongs to.
+A table of class sizes only (no placed students, offers or pay) is not shown.
+
 ## 6. College websites: NAAC reports and NIRF data (built 2026-12-13)
 
 NAAC asks every accredited college to put its Self Study Report (SSR) and each yearly AQAR on its own website.

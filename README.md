@@ -100,7 +100,7 @@ One task, `crawl` (`crawl.py`). The item's `payload.kind` picks the fetcher: `ai
 
 1. Export the hub records to TSV files (one connection at a time):
    `psql -d scrape_hub -c "\copy (select record_id, data from records where project='collegedoor-aishe') to 'aishe.tsv'"`.
-   Do the same for `naac` and `nirf`, and for `ws_trideep.collegedoor_reddit_posts` to `reddit-posts.tsv`.
+   Do the same for `naac`, `nirf` and `placement-web` (to `placement-web.tsv`), and for `ws_trideep.collegedoor_reddit_posts` to `reddit-posts.tsv`.
 2. Build: `python3 -I site/build.py EXPORT_DIR OUT_DIR`.
 3. Look at it: `cd OUT_DIR && python3 -m http.server 8765`.
 

@@ -423,7 +423,24 @@ async function college() {
     ph += `<div class="place"><h3>Campus placement list of the university</h3><p class="src">Students of the university's own departments, from its yearly placement files. Pay is not given.</p>
       ${table(["Year", "#Students placed", "Employers with most offers"], mk.map(x => `<tr><td><a href="${esc(x.url)}" rel="noopener" target="_blank">${x.year}</a></td><td class="num">${fmt(x.placed)}</td><td>${Object.entries(x.by_company).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${esc(k)} (${v})`).join(", ")}</td></tr>`).join(""))}</div>`;
   }
-  S.push(["placements", "Placements", ph || `<p class="empty">No placement figures yet. We collect them from NIRF data files, NAAC reports on college websites, WBJEEB (West Bengal), HSTES (Haryana) and university lists.</p>`]);
+  const web = other.filter(x => x.src === "web").flatMap(x => x.tables);
+  if (web.length) {
+    const pay = v => v != null ? lakh(Math.round(v * 1e5)) : "";
+    const top = o => Object.entries(o || {}).slice(0, 5).map(([k, v]) => `${esc(k)} (${v})`).join(", ");
+    const yr = t => t.by_year && Object.keys(t.by_year).length > 1 ? `${esc(Object.keys(t.by_year).sort()[0])} to ${esc(Object.keys(t.by_year).sort().at(-1))}` : esc(t.year || "year not given");
+    const src = t => `<a href="${esc(t.url)}" rel="noopener" target="_blank">source</a>`;
+    const lists = web.filter(t => t.shape === "students" || t.shape === "companies").sort((a, b) => String(b.year || "").localeCompare(String(a.year || "")));
+    const summ = web.filter(t => t.shape === "years" || t.shape === "courses");
+    ph += `<div class="place"><h3>From the college's website</h3><p class="src">The college publishes these lists and figures on its own website. Nobody checks them, and a college can show only its good years.
+      Counts are made from the lists; the names of students are not kept. Pay is per year.</p>
+      ${lists.length ? (paid => table(["Year", "#Placed", ...(paid ? ["#Highest pay", "#Median pay"] : []), "Employers with most offers", ""], lists.map(t => `<tr><td>${yr(t)}</td><td class="num">${fmt(t.placed ?? t.offers)}</td>
+        ${paid ? `<td class="num">${pay(t.pay_lpa?.highest)}</td><td class="num">${pay(t.pay_lpa?.median)}</td>` : ""}<td>${top(t.by_company)}</td><td>${src(t)}</td></tr>`).join("")))(lists.some(t => t.pay_lpa)) : ""}
+      ${summ.map(t => { const k = t.shape === "years" ? "year" : "course", cols = ["placed", "offers", "eligible", "companies", "highest_lpa", "average_lpa", "median_lpa"].filter(c => t.rows.some(r => r[c] != null));
+        const name = { placed: "#Placed", offers: "#Offers", eligible: "#Eligible", companies: "#Companies", highest_lpa: "#Highest pay", average_lpa: "#Average pay", median_lpa: "#Median pay" };
+        return `<div style="margin-top:12px">${table([k === "year" ? "Year" : "Course", ...cols.map(c => name[c])], t.rows.map(r => `<tr><td>${esc(r[k])}</td>${cols.map(c => `<td class="num">${c.endsWith("_lpa") ? pay(r[c]) : fmt(r[c])}</td>`).join("")}</tr>`).join(""))}
+          <p class="src">${t.year && k === "course" ? `Year ${esc(t.year)}. ` : ""}${src(t)}</p></div>`; }).join("")}</div>`;
+  }
+  S.push(["placements", "Placements", ph || `<p class="empty">No placement figures yet. We collect them from NIRF data files, NAAC reports and placement pages on college websites, WBJEEB (West Bengal), HSTES (Haryana) and university lists.</p>`]);
 
   // rankings
   if (c.nirf.length) {
