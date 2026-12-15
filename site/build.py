@@ -839,7 +839,8 @@ def build(exp, out):
             sig = json.dumps([t.get("context"), t.get("columns"), t.get("rows")], sort_keys=True)
             if sig not in seen:   # the same table on a page and in its PDF
                 seen.add(sig)
-                tabs.append({**t, "rows": t["rows"][:25]})
+                ctx = re.sub(r"\s*https?://\S+", "", t.get("context") or "").strip()   # records before 2026-12-16 00:40 IST carry the link URL
+                tabs.append({**t, "rows": t["rows"][:25], "context": ctx or None})
         if tabs and d["aishe_code"] in colleges:
             fee_web[d["aishe_code"]] = tabs[:12]   # shortcut: a college with a table per programme (Kristu Jayanti: 206) shows the first 12
     print(f"fee pages: {len(fee_web)} colleges with a fee table")
