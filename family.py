@@ -161,7 +161,7 @@ PROJECTS += [
         "target": "college-fee-pages", "proxy": "", "probe": None,   # thousands of hosts; one label so the hub caps the workers
         "unit_label": "college", "record_label": "college",
         "items": [{"key": c, "payload": {"kind": "fee-web", "aishe_code": c, "links": json.loads(j), "expected": 1}}
-                  for c, j in FEE_LINKS[:5]],   # pilot (lab rule: 3-5 items first); all items after the pilot run is checked
+                  for c, j in FEE_LINKS],   # pilot of 5 passed on 2026-12-16 (5 done, 0 failed, 9 requests, no blocks); all seeded
     },
 ]
 
