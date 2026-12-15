@@ -145,6 +145,26 @@ Checked, no placement figures per college:
 - AICTE dashboard: the old placement pages answer 404.
 - NAAC SSR metric 5.2.1 (students placed per year) exists for each accredited college. assessmentonline.naac.gov.in timed out, so section 6 reads the reports from the colleges' own websites.
 
+### 5a. Placement pages on college websites (built 2026-12-15)
+
+The project `collegedoor-placement-web` reads the placement pages that `collegedoor-sites` (section 6) found.
+
+- Queue: one item per college with placement links. `data/placement-links.tsv` holds the AISHE code and at most 6 links.
+  On 2026-12-15 it holds 3,111 colleges from the first 20,451 sites. Make it again when more sites are crawled.
+- Each item reads at most 8 pages or PDFs: the links, and the year lists and statistics files that the pages link to.
+- The task reads tables in HTML and in PDF text. It knows four forms of table:
+  - one row per placed student (company, pay, course, year);
+  - one row per company (number placed);
+  - one row per year (placed, offers, eligible students, companies, pay);
+  - one row per course.
+- Only counts and pay figures are kept. Student names, roll numbers and photos are not kept. The files are not uploaded.
+- Pay is in lakh rupees a year. A bare number is pay only when the column header gives the unit (LPA, lakh).
+- Scanned PDFs have no text. The record keeps their URL for a later OCR step.
+- The college publishes these figures. Nobody checks them. A page can show only the good years.
+- In a sample of 54 pages from 37 colleges (2026-12-15), 6 pages gave a table. Most placement pages hold only text, photos or posters.
+
+Record id: `placement-web/<AISHE code>`.
+
 ## 6. College websites: NAAC reports and NIRF data (built 2026-12-13)
 
 NAAC asks every accredited college to put its Self Study Report (SSR) and each yearly AQAR on its own website.

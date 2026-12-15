@@ -440,6 +440,68 @@ def do_college_site(hub, s, p):
     yield f"site/{code}", site
 
 
+PL_REQUESTS = 8   # pages and PDFs per college
+
+
+def do_placement_web(hub, s, p):
+    """A college's placement pages (links found by do_college_site) and the record files they link to (year lists, statistics).
+    One record per college with what each table gives: counts per year, company and course, and pay. Student names, roll numbers
+    and photos are not kept; the files are not uploaded (most lists name the students)."""
+    code = p["aishe_code"]
+    todo = sorted(p["links"], key=lambda l: not parse._PL_LINK.search(f"{l.get('text', '')} {l['url']}"))
+    todo = [l for l in todo if not parse._PL_SKIP.search(l["url"])]
+    done, shas, found, tried = set(), set(), [], []
+    while todo and len(done) < PL_REQUESTS:
+        if STOP.is_set() or time.time() > DEADLINE:
+            raise Skip("time up inside an item")
+        l = todo.pop(0)
+        if l["url"] in done:
+            continue
+        done.add(l["url"])
+        hint = f"{l.get('text', '')} {l['url']}"
+        pause(hub)
+        if urlsplit(l["url"]).path.lower().endswith(".pdf"):
+            data, why = _fetch_pdf(hub, s, l["url"])
+            if data is None:
+                tried.append({"url": l["url"], "result": why})
+                continue
+            body = data
+        else:
+            r, bad = _site_get(hub, s, l["url"], timeout=30)
+            if r is None or r.status_code != 200:
+                tried.append({"url": l["url"], "result": bad or f"HTTP {getattr(r, 'status_code', 'no answer')}"})
+                continue
+            body = r.content
+            if body[:4] != b"%PDF":
+                if "html" not in r.headers.get("Content-Type", "html").lower():
+                    tried.append({"url": l["url"], "result": "not html"})
+                    continue
+                if not r.encoding or r.encoding.lower() == "iso-8859-1":
+                    r.encoding = r.apparent_encoding or "utf-8"
+                todo += [x for x in parse.placement_links(r.text, r.url) if x["url"] not in done][:6]
+        sha = hashlib.sha256(body).hexdigest()
+        if sha in shas:   # the same page under www. and without it
+            tried.append({"url": l["url"], "result": "same as another link"})
+            continue
+        shas.add(sha)
+        if body[:4] == b"%PDF":
+            try:
+                text = pdf_text(body)
+            except Exception as e:
+                tried.append({"url": l["url"], "result": f"pdf error: {type(e).__name__}"[:80]})
+                continue
+            if not text.strip():
+                tried.append({"url": l["url"], "result": "scanned"})   # needs OCR; the URL is kept
+                continue
+            tables = parse.placement_pdf(text, hint)
+        else:
+            tables = parse.placement_html(r.text, hint)
+        tried.append({"url": l["url"], "result": f"{len(tables)} tables" if tables else "no table"})
+        found += [{**t, "url": l["url"]} for t in tables]
+    hub.metric("placement_tables", len(found))
+    yield f"placement-web/{code}", {"kind": "placement-web", "aishe_code": code, "tables": found, "tried": tried}
+
+
 def do_site_geo(hub, s, p):
     """Only the campus map (home page, else the contact page), for sites crawled before do_college_site read maps."""
     r, bad = _site_get(hub, s, p["url"], timeout=30)
@@ -664,7 +726,7 @@ def do_state_pdf(hub, s, p):
         yield f"{p['board']}/{p['year']}/{p['round']}/{h}", r
 
 
-KINDS = {"ipmat": do_ipmat, "imu": do_imu, "clat": do_clat, "nic-json": do_nic_json, "state-pdf": do_state_pdf, "nic-orcr": do_nic_orcr, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
+KINDS = {"placement-web": do_placement_web, "ipmat": do_ipmat, "imu": do_imu, "clat": do_clat, "nic-json": do_nic_json, "state-pdf": do_state_pdf, "nic-orcr": do_nic_orcr, "mhtcet": do_mhtcet, "mcc": do_mcc, "site-geo": do_site_geo, "pci": do_pci, "college-site": do_college_site, "hstes": do_hstes, "wbjeeb": do_wbjeeb, "makaut-placement": do_makaut_placement, "fra": do_fra, "gujarat-frc": do_gujarat_frc, "aicte-courses": do_aicte_courses, "naac": do_naac, "ugc": do_ugc, "aicte": do_aicte, "aishe-list": do_aishe_list, "aishe-programs": do_aishe_programs, "nmc": do_nmc, "nirf": do_nirf, "nirf-bands": do_nirf_bands, "josaa": do_josaa}
 BUDGET = float(os.environ.get("SCRAPE_MAX_HOURS", "1")) * 3600
 DEADLINE = time.time() + BUDGET - min(300, BUDGET * 0.1)
 CLAIM_UNTIL = DEADLINE - min(900, BUDGET * 0.25)   # no new claim near the end: an item can take 10-15 minutes

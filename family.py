@@ -139,6 +139,19 @@ PROJECTS += [
     },
 ]
 
+# Placement pages on college websites: the placement links that collegedoor-sites found (data/placement-links.tsv: AISHE code,
+# links as JSON), and the year lists and statistics those pages link to. Only counts and pay are kept (parse.placement_table).
+PL_LINKS = [line.split("\t") for line in (HERE / "data" / "placement-links.tsv").read_text().splitlines() if line]
+PROJECTS += [
+    {
+        "name": f"{FAMILY}-placement-web", "title": "Placement records on college websites: counts per year, company and course, and pay",
+        "target": "college-placement-pages", "proxy": "", "probe": None,   # thousands of hosts; one label so the hub caps the workers
+        "unit_label": "college", "record_label": "college",
+        "items": [{"key": c, "payload": {"kind": "placement-web", "aishe_code": c, "links": json.loads(j), "expected": 1}}
+                  for c, j in PL_LINKS[:5]],   # pilot (lab rule: 3-5 items first); all items after the pilot run is checked
+    },
+]
+
 PCI_LISTS = {   # list name -> page path; rows on 2026-12-13
     "degree": ("approved-degree-institutions-us-12", 2228), "diploma": ("approved-diploma-institutions-u-s-12", 5128),
     "pharm-d": ("approved-institutions-for-pharm-d", 458), "pharm-d-pb": ("approved-institutions-for-pharmd-post-baccalaureate", 194),
