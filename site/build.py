@@ -832,6 +832,17 @@ def build(exp, out):
         if d.get("kind") == "college-site" and (d.get("links") or {}).get("fee"):
             for c in by_site.get(site_root(d.get("url")), [d["aishe_code"]]):
                 site_fee[c] = [{"url": l["url"], "text": l.get("text") or ""} for l in d["links"]["fee"][:8]]
+    fee_web = {}   # fee tables on the college's own website (project collegedoor-fee-web): own college only, like placement-web
+    for k, d in rows(exp / "fee-web.tsv"):
+        seen, tabs = set(), []
+        for t in d.get("tables") or []:
+            sig = json.dumps([t.get("context"), t.get("columns"), t.get("rows")], sort_keys=True)
+            if sig not in seen:   # the same table on a page and in its PDF
+                seen.add(sig)
+                tabs.append({**t, "rows": t["rows"][:25]})
+        if tabs and d["aishe_code"] in colleges:
+            fee_web[d["aishe_code"]] = tabs[:12]   # shortcut: a college with a table per programme (Kristu Jayanti: 206) shows the first 12
+    print(f"fee pages: {len(fee_web)} colleges with a fee table")
 
     # Other colleges in the same district: accredited and ranked ones first.
     by_district = collections.defaultdict(list)
@@ -893,7 +904,7 @@ def build(exp, out):
             **col, "naac": naac.get(c), "nirf": sorted(nirf.get(c, []), key=lambda r: (-r["year"], r["category"])),
             "programs": prog, "programs_note": (programs.get(c) or {}).get("message"), "reddit": vs, "reddit_total": len(voices.get(c, [])),
             "placements_other": extra.get(c, []), "josaa": josaa.get(c, []), "nmc": nmc_ug.get(c), "nmc_pg": nmc_pg.get(c, []), "pci": pci.get(c),
-            "ugc": ugc.get(c), "near": near.get(c), "fees": fees.get(c, []), "fee_pages": site_fee.get(c, []),
+            "ugc": ugc.get(c), "near": near.get(c), "fees": fees.get(c, []), "fee_pages": site_fee.get(c, []), "fee_web": fee_web.get(c, []),
             "geo": dict(zip(("lat", "lon", "how"), geo[c])) if c in geo else None, "around": around.get(c, [])}
 
     if out.exists():

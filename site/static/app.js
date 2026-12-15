@@ -362,10 +362,14 @@ async function college() {
   for (const w of fs.filter(f => f.src === "wbjeeb"))
     fh += `<h3>West Bengal JEE Board profile</h3><p class="src">Fees per semester that the institute gave to WBJEEB. WBJEEB does not check them. <a href="${esc(w.url)}" rel="noopener" target="_blank">Profile file</a></p>
       <div class="keys">${w.sem.map((v, i) => `<div class="key"><b>₹${fmt(v)}</b><span>semester ${i + 1}</span></div>`).join("")}</div>`;
+  const fw = c.fee_web || [];
+  if (fw.length) fh += `<h3>From the college's website</h3><p class="src">Fees as the college publishes them on its own website, in rupees. Nobody checks them. The column names are the college's own: a fee can be per year, per semester or for the whole course.</p>
+    ${fw.map(t => `<div style="margin-top:12px"><p class="src">${esc(t.context || t.year || "")} <a href="${esc(t.url)}" rel="noopener" target="_blank">source</a></p>
+      ${table([t.label || "", ...t.columns.map(h => "#" + h)], t.rows.map(r => `<tr><td>${esc(r.label)}</td>${r.rs.map(v => `<td class="num">${v != null ? "₹" + fmt(v) : ""}</td>`).join("")}</tr>`).join(""))}</div>`).join("")}`;
   if (c.fee_pages.length) fh += `<h3>Fee pages on the college website</h3><ul>${c.fee_pages.map(l => `<li><a ${ext(l.url)}>${esc(l.text || l.url)}</a></li>`).join("")}</ul>`;
   const feeBodies = Object.entries(boards[c.state] || boards[fstate] || {}).filter(([k]) => /\bfee/i.test(k));
-  S.push(["fees", "Fees", fh ? `${fh}<p class="src" style="margin-top:8px">The fee body's institute name was matched to this college by name. Hostel, mess and exam fees are not included. Check the fee with the college before you pay.</p>`
-    : `<p class="empty">No fee figures for this college yet. We collect fees fixed by the state fee bodies of Maharashtra and Gujarat, and fees in WBJEEB profiles (West Bengal).</p>
+  S.push(["fees", "Fees", fh ? `${fh}<p class="src" style="margin-top:8px">${fra.length || frc.length ? "The fee body's institute name was matched to this college by name. Hostel, mess and exam fees are not included in its figures. " : ""}Check the fee with the college before you pay.</p>`
+    : `<p class="empty">No fee figures for this college yet. We collect fees fixed by the state fee bodies of Maharashtra and Gujarat, fees in WBJEEB profiles (West Bengal) and fee tables on college websites.</p>
       ${feeBodies.length ? `<h3>Fee bodies in ${esc(fstate)}</h3><ul>${feeBodies.map(([k, u]) => { const [b, ...w] = k.split(": "); return `<li><a ${ext(u)}>${esc(b)}</a>${w.length ? `: ${esc(w.join(": "))}` : ""}</li>`; }).join("")}</ul>` : ""}`]);
 
   // admission
@@ -494,7 +498,7 @@ async function college() {
   if (c.programs.length) faq.push([`Which courses does ${nm0} offer?`, `AISHE lists ${c.programs.length} courses${seats ? ` with ${fmt(seats)} seats a year` : ""}. The full list is under Courses and seats.`]);
   const lastFee = fra.length || frc.length ? byCourse([...fra, ...frc]).map(l => l.at(-1)).sort((a, b) => b.year.localeCompare(a.year))[0] : null;
   faq.push([`What is the fee at ${nm0}?`, lastFee ? `For ${esc(lastFee.course)}, ₹${fmt(lastFee.fee)} a year in ${esc(lastFee.year)}, fixed by the ${lastFee.src === "fra" ? "Maharashtra FRA" : "Gujarat FRC"}. Other courses are under Fees.`
-    : fs.length ? "The institute's own fee figures are under Fees." : "We do not have its fee yet. Ask the college for the fee in writing, and check it with the state fee body if there is one."]);
+    : fs.length || (c.fee_web || []).length ? "The institute's own fee figures are under Fees." : "We do not have its fee yet. Ask the college for the fee in writing, and check it with the state fee body if there is one."]);
   if (c.josaa.length) { const yr = Math.max(...c.josaa.map(r => r.year)), j = c.josaa.filter(r => r.year === yr && r.quota !== "HS" && rankNum(r.latest.OPEN)).sort((a, b) => rankNum(a.latest.OPEN) - rankNum(b.latest.OPEN))[0];
     if (j) faq.push([`What JoSAA rank do I need for ${nm0}?`, `In JoSAA ${yr} (round ${j.round}), the hardest programme to get was ${esc(j.program)}: it closed at rank ${esc(j.latest.OPEN)} for OPEN seats. Every programme is under Cutoffs.`]); }
   if (withP) { const ps = Object.entries(withP.placement).filter(([, l]) => (l || []).some(x => x.graduating)), [prog, list] = ps.find(([k]) => /^UG \[4/.test(k)) || ps[0], x = list.filter(y => y.graduating).at(-1);
@@ -511,7 +515,7 @@ async function college() {
     <li>NAAC list of accredited institutions, 14 August 2025: grade, CGPA, cycle, date.</li>
     <li>NIRF 2017 to 2025: ranks, scores and the data file each institution sent (placements, salaries, intake).</li>
     <li>JoSAA opening and closing ranks 2016 to 2025; NMC college lists; UGC lists of 2(f) and 12B institutions; WBJEEB, HSTES and university placement files.</li>
-    <li>Fees: Maharashtra Fee Regulating Authority, Gujarat Fee Regulatory Committee (technical) and WBJEEB institute profiles.</li>
+    <li>Fees: Maharashtra Fee Regulating Authority, Gujarat Fee Regulatory Committee (technical), WBJEEB institute profiles and the fee pages of the college's own website.</li>
     <li>Records that carry no AISHE code are joined by name: each such join is an indicator, not a certain link. Something wrong? Tell the college, and tell us.</li></ul>`]);
 
   // students say: a section before "nearby"; 8 notes first, the rest behind a button

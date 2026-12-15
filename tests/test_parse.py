@@ -449,3 +449,13 @@ def test_fee_table_skips_an_institutes_accounts():
     assert parse.fee_table(accounts, "fee regulating authority proposal") is None
     staff = [["incharge", "Regular"], ["Pay Scale", "37400"], ["Qualification", "M.Tech"]]
     assert parse.fee_table(staff, "Fee Structure") is None
+
+
+def test_fee_html_names_the_programme_from_the_headings():
+    page = """<h2>School of Law</h2><h3>B.Com. LL.B.</h3><h4>Annual Tuition Fee (AY 2027-28)</h4>
+    <table><tr><th>Academic Year</th><th>Fee Amount</th></tr><tr><td>I Year</td><td>Rs. 1,51,000</td></tr></table>
+    <h3>B.B.A. LL.B.</h3><h4>Annual Tuition Fee (AY 2027-28)</h4>
+    <table><tr><th>Academic Year</th><th>Fee Amount</th></tr><tr><td>I Year</td><td>Rs. 1,41,000</td></tr></table>"""
+    a, b = parse.fee_html(page)
+    assert a["context"].startswith("School of Law > B.Com. LL.B. > Annual Tuition Fee") and a["year"] == "2027-28"
+    assert "B.B.A. LL.B." in b["context"] and b["rows"] == [{"label": "I Year", "rs": [141000]}]

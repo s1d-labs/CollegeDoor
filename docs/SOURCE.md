@@ -188,7 +188,14 @@ The project `collegedoor-fee-web` reads the fee pages and the mandatory disclosu
 - In a sample of 41 fee links from 40 colleges (2026-12-16), 8 links gave a fee table. Most fee PDFs were scanned.
 - The college publishes these fees. Nobody checks them. The state fee committee orders (section 4) are the official fees.
 
-Record id: `fee-web/<AISHE code>`. The site does not show these tables yet.
+- Each table keeps its context: the headings above it, from the top ('School of Law > B.Com. LL.B.(H) > Annual Tuition Fee').
+  On a page with a table for each programme, the programme name is in the context. Records stored before 2026-12-16 00:40 IST
+  have only the nearest heading.
+
+Record id: `fee-web/<AISHE code>`.
+
+On the site: the college page shows these tables under Fees, "From the college's website", with the context and a link to the source.
+A college shows at most 12 tables. Each table is shown only on the college whose website it is.
 
 ## 6. College websites: NAAC reports and NIRF data (built 2026-12-13)
 

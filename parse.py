@@ -588,7 +588,20 @@ def _fee_rs(cell):
     return int(v) if 1 <= v <= 1e8 else None
 
 
-def fee_table(rows, context=""):
+def _heading_path(t):
+    """The headings above a tag, from the top: 'School of Law > B.Com. LL.B.(H) > Annual Tuition Fee Schedule' (the nearest heading,
+    then each higher-level heading before it). On a page with a table per programme, the programme is one of these."""
+    out, level = [], 7
+    for e in t.find_all_previous(["h1", "h2", "h3", "h4", "h5", "h6"], limit=15):
+        if int(e.name[1]) < level:
+            out.append(" ".join(e.get_text(" ", strip=True).split())[:80])
+            level = int(e.name[1])
+        if level <= 2:
+            break
+    return " > ".join(x for x in out[::-1] if x)
+
+
+def fee_table(rows, context="", hint=""):
     """One HTML or PDF table -> a fee table: the first text column as the label (a course, or a fee head such as tuition) and
     every column that holds fees, with its header ('Semester Fee in INR', 'II Year', 'OBC/EWS (₹)'). None if it is not a fee table.
     The amounts are what the page says; a cell with several amounts ('1st Year - 75,000/- 2nd Year - 75,000/-') gives the first."""
@@ -608,9 +621,9 @@ def fee_table(rows, context=""):
                 if r[label] and not _FEE_NOT.search(r[label]) and any(_fee_rs(r[i]) for i in money)]
     if not out_rows or not (_FEE_WORD.search(" ".join(hdr)) or 2 * sum(bool(_FEE_WORD.search(r["label"])) for r in out_rows) >= len(out_rows)):
         return None   # the table itself says fee (header or most row labels), not only the page around it
-    ctx = " ".join(" ".join(r) for r in rows[:head]) + " " + context
+    ctx = " ".join(" ".join(r) for r in rows[:head]) + " " + context   # hint (link text and URL): only for the year
     return {"label": hdr[label][:80] or None, "columns": [hdr[i][:80] for i in money], "rows": out_rows[:60],
-            "year": _pl_year(" ".join(hdr) + " " + ctx), "context": " ".join(ctx.split())[:160] or None}
+            "year": _pl_year(" ".join(hdr) + " " + ctx) or _pl_year(hint), "context": " ".join(ctx.split())[:200] or None}
 
 
 def fee_html(text, hint=""):
@@ -621,9 +634,9 @@ def fee_html(text, hint=""):
         if t.find("table"):
             continue
         rows = [_cells(tr) for tr in t.find_all("tr")]
-        before = [e.get_text(" ", strip=True) for e in t.find_all_previous(["h1", "h2", "h3", "h4", "h5", "caption", "p", "strong"], limit=1)]   # the nearest heading names this table
-        cap = t.find("caption")
-        if found := fee_table(rows, " ".join([cap.get_text(" ", strip=True) if cap else ""] + before[::-1] + [hint])):
+        near = t.find_previous(["p", "strong", "b", "caption"])
+        near = near.get_text(" ", strip=True) if near and len(near.get_text(strip=True)) < 100 else ""
+        if found := fee_table(rows, f"{_heading_path(t)} {near}", hint):
             out.append(found)
     return out
 
@@ -633,7 +646,7 @@ def fee_pdf(text, hint=""):
     out, rows, ctx, gap = [], None, [], 0
 
     def flush():
-        if rows and len(rows) > 1 and (found := fee_table(rows, " ".join(ctx[-3:] + [hint]))):
+        if rows and len(rows) > 1 and (found := fee_table(rows, " ".join(ctx[-3:]), hint)):
             out.append(found)
     for line in text.splitlines() + [""]:
         cells = [c for c in re.split(r"\s{2,}", line.strip()) if c]
