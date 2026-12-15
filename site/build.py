@@ -363,6 +363,26 @@ def build(exp, out):
                 extra[c].append({"src": "hstes", "course": d["course"], "session": d["session"], "branch": d["branch"],
                                  **{k: d.get(k) for k in ("intake", "appeared", "eligible", "placed", "self_employed", "higher_study")}})
 
+    # Placement tables from the college's own website (placement-web: counts and pay, no names). Shown on the college whose site it is only:
+    # a site that many colleges share (gfgc.kar.nic.in: 191) cannot say which college a list belongs to.
+    n_web = 0
+    for rid, d in rows(exp / "placement-web.tsv"):
+        seen, tabs = set(), []
+        most = lambda o, k: dict(sorted((o or {}).items(), key=lambda x: -x[1])[:k])   # jsonb does not keep the order
+        for t in d.get("tables") or []:
+            if t["shape"] in ("years", "courses") and not any(k in r for r in t["rows"] for k in
+                                                              ("placed", "offers", "highest_lpa", "average_lpa", "median_lpa")):
+                continue   # class sizes only (a "student profile"): no placement figure
+            t = {**t, "by_company": most(t.get("by_company"), 5), "by_course": most(t.get("by_course"), 8)}
+            sig = json.dumps({k: v for k, v in t.items() if k != "url"}, sort_keys=True)
+            if sig not in seen:   # the same list on a page and in its PDF
+                seen.add(sig)
+                tabs.append(t)
+        if tabs and d["aishe_code"] in colleges:
+            n_web += 1
+            extra[d["aishe_code"]].append({"src": "web", "tables": tabs[:8]})
+    print(f"placement pages: {n_web} colleges with a table")
+
     # JoSAA (IITs, NITs, IIITs, GFTIs): the last round of each year, gender-neutral seats. Institute name -> AISHE code (indicator).
     every, jcode, cells = list(colleges), {}, collections.defaultdict(dict)
     for k, d in rows(exp / "josaa.tsv"):
