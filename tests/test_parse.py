@@ -419,3 +419,33 @@ def test_placement_values():
     assert [parse._pl_year(s) for s in ("AY 2023 - 2024", "2019/20", "Batch 2018-22", "2024", "1998")] == ["2023-24", "2019-20", None, "2024", None]
     assert [parse._pl_lpa(s) for s in ("12 LPA", "3.5 Lakhs", "4,50,000", "Rs 25000 per month", "1.2 Cr", "7")] == [12.0, 3.5, 4.5, 3.0, 120.0, None]
     assert parse._pl_lpa("7", bare=True) == 7.0
+
+
+def test_fee_table_course_rows():
+    rows = [["FEE STRUCTURE FOR ACADEMIC YEAR 2026-27"], ["S.No.", "Course Name", "Duration", "Semester Fee in INR"],
+            ["1", "B.Tech CSE", "4 years", "60,000"], ["2", "BBA", "3 years", "₹45,000/-"]]
+    t = parse.fee_table(rows)
+    assert t["label"] == "Course Name" and t["columns"] == ["Semester Fee in INR"] and t["year"] == "2026-27"
+    assert t["rows"] == [{"label": "B.Tech CSE", "rs": [60000]}, {"label": "BBA", "rs": [45000]}]
+
+
+def test_fee_table_heads_by_year_and_cells():
+    rows = [["Particulars", "I Year", "II Year"], ["Tuition Fees", "70500 /-", "70500 /-"], ["Admission Fee", "5000 /-", "-"]]
+    assert parse.fee_table(rows, "Fee Structure")["rows"] == [{"label": "Tuition Fees", "rs": [70500, 70500]},
+                                                               {"label": "Admission Fee", "rs": [5000, None]}]
+    assert [parse._fee_rs(c) for c in ["1st Year - 75,000/-", "2.5 Lakh", "2026", "12", "12/-", "6.99%", "$45,000"]] == \
+        [75000, 250000, None, None, 12, None, None]
+    assert parse.fee_table([["Name", "Designation"], ["A", "Principal"]], "Fee Structure") is None   # no fee column
+
+
+def test_fee_pdf_lines():
+    text = "XYZ College\nFee Structure 2025-26\n\nProgramme      Annual Fee      Hostel\nB.Sc Nursing   1,50,000/-      60,000\nGNM            90,000          45,000\n"
+    [t] = parse.fee_pdf(text)
+    assert t["columns"] == ["Annual Fee", "Hostel"] and t["year"] == "2025-26" and t["rows"][1] == {"label": "GNM", "rs": [90000, 45000]}
+
+
+def test_fee_table_skips_an_institutes_accounts():
+    accounts = [["Income Head", "Total Income"], ["INTEREST ON FDR", "5,61,957"], ["TUTION FEE", "4,76,95,435"]]
+    assert parse.fee_table(accounts, "fee regulating authority proposal") is None
+    staff = [["incharge", "Regular"], ["Pay Scale", "37400"], ["Qualification", "M.Tech"]]
+    assert parse.fee_table(staff, "Fee Structure") is None

@@ -558,6 +558,108 @@ def placement_links(text, base_url):
             if _PL_LINK.search(f"{l['text']} {l['url']}") and not _PL_SKIP.search(l["url"])]
 
 
+_FEE_WORD = re.compile(r"fee|tuition|amount|charges?\b|₹|\brs\.?\b|\binr\b|per (?:annum|year|sem)", re.I)
+_FEE_NOT = re.compile(r"collected|income|expend|salar|pay scale|\bcost\b|in lakhs", re.I)   # an institute's accounts, not student fees
+_FEE_SKIP = re.compile(r"refund|pay(?:ment)?[ _-]?(?:online|gateway|link|portal)|online[ _-]?pay|pay[ _-]?fees?\b|polic|gallery|"
+                       r"\.(?:jpe?g|png|gif|webp|mp4|docx?|xlsx?)(?:$|\?)|mailto:|wp-admin", re.I)
+_FEE_LINK = re.compile(r"\bfees?\b|fees?[ _-]?(?:structure|chart|details?)|\bfra\b|tuition|20[12]\d", re.I)   # not 'feedback'
+
+
+def _fee_rs(cell):
+    """A fee in rupees: '₹3,000/-', 'Rs. 44,000', '2,97,730', '2.5 lakh', '95000'. None for a year, a percent, a serial or text.
+    A number under 1,000 counts only with a rupee mark ('₹', 'Rs', 'INR', '/-'): small bare numbers are serials or counts."""
+    t = re.sub(r"\b\d+\s*(?:st|nd|rd|th)\b", " ", (cell or "").lower())   # '1st Year' is not a fee
+    if "%" in t or "$" in t:
+        return None
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|l\b|cr(?:ores?)?\b)?", t.replace(" ,", ","))
+    if not m:
+        return None
+    try:
+        v = float(m.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    unit, mark = m.group(2) or "", bool(re.search(r"₹|\brs\.?|\binr\b|/-", t))
+    if unit.startswith("l"):
+        v *= 1e5
+    elif unit.startswith("c"):
+        v *= 1e7
+    elif not mark and (v < 1000 or (1900 <= v <= 2035 and "," not in m.group(1))):
+        return None
+    return int(v) if 1 <= v <= 1e8 else None
+
+
+def fee_table(rows, context=""):
+    """One HTML or PDF table -> a fee table: the first text column as the label (a course, or a fee head such as tuition) and
+    every column that holds fees, with its header ('Semester Fee in INR', 'II Year', 'OBC/EWS (₹)'). None if it is not a fee table.
+    The amounts are what the page says; a cell with several amounts ('1st Year - 75,000/- 2nd Year - 75,000/-') gives the first."""
+    rows = [[c.strip() for c in r] for r in rows if any(c.strip() for c in r)]
+    head = next((i for i, r in enumerate(rows[:4]) if len([c for c in r if c]) >= 2 and not any(_fee_rs(c) for c in r[1:])), None)
+    if head is None or len(rows) - head < 2:
+        return None
+    hdr, body = rows[head], [r for r in rows[head + 1:] if len(r) == len(rows[head])]
+    if not body or _FEE_NOT.search(" ".join(hdr)):
+        return None
+    serial = lambda c: re.fullmatch(r"[\divxlIVXL]{1,4}[.)]?|", c.strip()) is not None
+    label = next((i for i in range(len(hdr)) if not all(serial(r[i]) for r in body) and not any(_fee_rs(r[i]) for r in body)), None)
+    money = [i for i in range(len(hdr)) if i != label and sum(_fee_rs(r[i]) is not None for r in body) >= max(1, len(body) // 2)]
+    if label is None or not money or label > money[0]:   # fees written inside a text column ('Tuition: ₹25,00,000') are not read
+        return None
+    out_rows = [{"label": r[label][:120], "rs": [_fee_rs(r[i]) for i in money]} for r in body
+                if r[label] and not _FEE_NOT.search(r[label]) and any(_fee_rs(r[i]) for i in money)]
+    if not out_rows or not (_FEE_WORD.search(" ".join(hdr)) or 2 * sum(bool(_FEE_WORD.search(r["label"])) for r in out_rows) >= len(out_rows)):
+        return None   # the table itself says fee (header or most row labels), not only the page around it
+    ctx = " ".join(" ".join(r) for r in rows[:head]) + " " + context
+    return {"label": hdr[label][:80] or None, "columns": [hdr[i][:80] for i in money], "rows": out_rows[:60],
+            "year": _pl_year(" ".join(hdr) + " " + ctx), "context": " ".join(ctx.split())[:160] or None}
+
+
+def fee_html(text, hint=""):
+    """Fee tables on an HTML page: innermost tables only (layout tables wrap the content)."""
+    soup = BeautifulSoup(text, "html.parser")
+    out = []
+    for t in soup.find_all("table"):
+        if t.find("table"):
+            continue
+        rows = [_cells(tr) for tr in t.find_all("tr")]
+        before = [e.get_text(" ", strip=True) for e in t.find_all_previous(["h1", "h2", "h3", "h4", "h5", "caption", "p", "strong"], limit=1)]   # the nearest heading names this table
+        cap = t.find("caption")
+        if found := fee_table(rows, " ".join([cap.get_text(" ", strip=True) if cap else ""] + before[::-1] + [hint])):
+            out.append(found)
+    return out
+
+
+def fee_pdf(text, hint=""):
+    """Fee tables in PDF text (layout mode): a header line with 2+ columns, then lines with the same number of columns."""
+    out, rows, ctx, gap = [], None, [], 0
+
+    def flush():
+        if rows and len(rows) > 1 and (found := fee_table(rows, " ".join(ctx[-3:] + [hint]))):
+            out.append(found)
+    for line in text.splitlines() + [""]:
+        cells = [c for c in re.split(r"\s{2,}", line.strip()) if c]
+        if rows is not None and cells and len(cells) == len(rows[0]) and any(_fee_rs(c) for c in cells[1:]):
+            rows.append(cells)
+            gap = 0
+            continue
+        if rows is not None and cells and len(cells) < len(rows[0]) and not any(_fee_rs(c) for c in cells) and gap < 3:
+            gap += 1   # the second line of a wrapped label ('Fee/Continuation Fee')
+            continue
+        flush()
+        gap = 0
+        rows = None
+        if len(cells) >= 2 and not any(_fee_rs(c) for c in cells[1:]):
+            rows = [cells]
+        elif cells:
+            ctx.append(" ".join(cells))
+    return out
+
+
+def fee_links(text, base_url):
+    """Links on a fee page to the fee files themselves (fee structure, FRA order, fee chart), not payment or refund pages."""
+    return [l for l in site_links(text, base_url, [("fee", r"\bfees?\b|fees?[ _-]?(?:structure|chart|details?)|\bfra\b|tuition")])
+            if _FEE_LINK.search(f"{l['text']} {l['url']}") and not _FEE_SKIP.search(f"{l['text']} {l['url']}")]
+
+
 def _year_row(text, start):
     """After `start`, the first line with 2+ academic years (2020-21) and the next line with as many numbers -> {year: n}."""
     lines = text[start:start + 1500].splitlines()
