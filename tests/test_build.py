@@ -90,3 +90,9 @@ def test_worst_value_in_a_round():
     assert build.worst(None, 499) == 499
     assert build.worst(468, 499) == 499 and build.worst(499, 468) == 499   # ranks: the highest rank allotted closes the seat
     assert build.worst(82.5, 79.0, score=True) == 79.0                     # scores (CCMT, IPMAT): the lowest score
+
+
+def test_trim_pay_hides_a_highest_far_above_the_median():
+    assert build.trim_pay({"n": 275, "median": 1.8, "average": 20.55, "highest": 96.0}) == {"n": 275, "median": 1.8}
+    ok = {"n": 47, "median": 18.0, "average": 21.77, "highest": 75.0}
+    assert build.trim_pay(ok) == ok and build.trim_pay(None) is None
