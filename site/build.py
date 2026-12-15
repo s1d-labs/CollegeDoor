@@ -99,6 +99,14 @@ def unesc(s):
     return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
 
 
+def trim_pay(p):
+    """Drop a list's highest and average pay when the highest is over 20x the median (a serial number or a misread cell)."""
+    # shortcut: 7 lists passed 22x on 2026-12-15 and the next was 13.6x; a real one-off offer that large is hidden too
+    if p and p.get("median") and p.get("highest", 0) > 20 * p["median"]:
+        return {k: v for k, v in p.items() if k not in ("highest", "average")}
+    return p
+
+
 def worst(old, v, score=False):
     """A seat listed twice in one round: its closing value is the last one allotted (the highest rank, the lowest score)."""
     return v if old is None else (min if score else max)(old, v)
@@ -397,6 +405,7 @@ def build(exp, out):
                                                               ("placed", "offers", "highest_lpa", "average_lpa", "median_lpa")):
                 continue   # class sizes only (a "student profile"): no placement figure
             t = {**t, "by_company": most(t.get("by_company"), 5), "by_course": most(t.get("by_course"), 8)}
+            t["pay_lpa"] = trim_pay(t.get("pay_lpa"))
             sig = json.dumps({k: v for k, v in t.items() if k != "url"}, sort_keys=True)
             if sig not in seen:   # the same list on a page and in its PDF
                 seen.add(sig)
