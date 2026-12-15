@@ -382,3 +382,49 @@ def test_ipmat():
     assert rows[1] == {"table": "indore-sectional", "category": "General", "quant_sa_cutoff": 28, "quant_mcq_cutoff": 27, "verbal_cutoff": 111,
                        "female": 68, "male": 225, "total": 293}
     assert rows[7] == {"table": "indore-ats", "category": "General", "count": 293, "min_ats": 50.25931, "max_ats": 91.00643}
+
+
+# Placement pages on college websites. The pages are made up here: real lists name students, and this repo is public.
+def _table(header, rows, before=""):
+    tr = lambda cells, tag="td": "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>"
+    return f"<html><body><h3>{before}</h3><table>{tr(header, 'th')}{''.join(tr(r) for r in rows)}</table></body></html>"
+
+
+def test_placement_students_counts_only():
+    page = _table(["S.No", "Name", "Company", "CTC", "Course"],
+                  [["1", "Test Student A", "TCS", "3.5 LPA", "B.Tech"], ["2", "Test Student B", "TCS", "4,50,000", "B.Tech"],
+                   ["3", "Test Student C", "Infosys", "12 LPA", "MBA"], ["4", "Test Student D", "Wipro", "-", "B.Tech"]],
+                  "Placement record 2023-24")
+    [t] = parse.placement_html(page)
+    assert (t["shape"], t["year"], t["placed"]) == ("students", "2023-24", 4)
+    assert t["by_company"] == {"TCS": 2, "Infosys": 1, "Wipro": 1} and t["by_course"] == {"B.Tech": 3, "MBA": 1}
+    assert t["pay_lpa"] == {"n": 3, "highest": 12.0, "average": 6.67, "median": 4.5}
+    assert "Test Student" not in str(t)
+
+
+def test_placement_companies_years_and_not_staff():
+    [c] = parse.placement_html(_table(["S.No", "Date of Campus Interview", "Name of the Organization", "No. of Students Placed"],
+                                      [["1", "11.12.2019", "Alpha Ltd, Chennai", "40"], ["2", "14.12.2019", "Beta Ltd", "34"],
+                                       ["", "", "Total", "74"]]))
+    assert (c["shape"], c["placed"], c["by_company"]) == ("companies", 74, {"Alpha Ltd, Chennai": 40, "Beta Ltd": 34})
+    [y] = parse.placement_html(_table(["Session", "Placements", "Highest Package (LPA)"], [["2022-23", "124", "6.5"], ["2023-2024", "192", "8"]]))
+    assert y["rows"] == [{"year": "2022-23", "placed": 124, "highest_lpa": 6.5}, {"year": "2023-24", "placed": 192, "highest_lpa": 8.0}]
+    staff = _table(["Name", "Designation", "Department"], [["Test Person", "Placement Officer", "CSE"], ["Test Person 2", "Member", "ECE"]])
+    assert parse.placement_html(staff) == []
+
+
+def test_placement_pdf_serial_is_not_pay():
+    text = "\n".join(["Students placed list 2024",
+                      "NO   Student Name      Degree   Name of the company    Package",
+                      " 1   Test Student A    B.E      Alpha Systems          6 LPA",
+                      "21   Test Student B    B.E      Beta Labs              22",   # shifted row: 22 is no pay
+                      " 3   Test Student C    B.Tech   Alpha Systems          3.36 LPA"])
+    [t] = parse.placement_pdf(text)
+    assert (t["placed"], t["year"], t["by_company"]["Alpha Systems"]) == (3, "2024", 2)
+    assert t["pay_lpa"]["highest"] == 6.0 and t["pay_lpa"]["n"] == 2
+
+
+def test_placement_values():
+    assert [parse._pl_year(s) for s in ("AY 2023 - 2024", "2019/20", "Batch 2018-22", "2024", "1998")] == ["2023-24", "2019-20", None, "2024", None]
+    assert [parse._pl_lpa(s) for s in ("12 LPA", "3.5 Lakhs", "4,50,000", "Rs 25000 per month", "1.2 Cr", "7")] == [12.0, 3.5, 4.5, 3.0, 120.0, None]
+    assert parse._pl_lpa("7", bare=True) == 7.0

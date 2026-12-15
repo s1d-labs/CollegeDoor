@@ -369,6 +369,195 @@ def hstes(text, course, session):
     return out
 
 
+# --- Placement pages on college websites: tables in many forms. Only counts and pay figures are kept, never names or roll numbers.
+_PL_COLS = [   # (role, header pattern): the first match wins for one header cell
+    ("name", r"name of (?:the )?(?:student|candidate)|(?:student|candidate)'?s? ?name|^name$"),
+    ("roll", r"\broll\b|\breg(?:istration|\.)? ?no|\busn\b|enrol"),
+    ("companies", r"(?:no\.?|number) of (?:companies|recruiters|organi[sz]ations|employers)|(?:companies|recruiters) visited"),
+    ("company", r"company|organi[sz]ation|employer|recruiter|\bfirm\b|placed (?:in|at)"),
+    ("highest", r"highest|\bmax(?:imum)?\b"),
+    ("median", r"median"),
+    ("average", r"average|\bavg\b|\bmean\b"),
+    ("ctc", r"\bctc\b|package|salary|\blpa\b|remuneration|annual (?:pay|income)"),
+    ("eligible", r"eligible|registered|appeared|opted|total (?:no\.? of )?students|strength|passed ?out|outgoing|intake"),
+    ("offers", r"offers?\b"),
+    ("placed", r"placed|selected|placements?\b|recruited"),
+    ("year", r"\byear\b|batch|session|\ba\.? ?y\.?\b|passing"),
+    ("course", r"course|branch|programme|program\b|department|\bdept|stream|discipline|^group$|degree|speciali[sz]"),
+]
+_PL_YEAR = re.compile(r"\b(20[0-2]\d)\s*(?:-|–|/|to)\s*(?:20)?(\d\d)\b|\b(20[0-2]\d)\b")
+_PL_LINK = re.compile(r"record|statist|detail|report|summary|list|placed|data|20[12]\d", re.I)
+_PL_SKIP = re.compile(r"polic|brochure|form\b|photo|gallery|\.(?:jpe?g|png|gif|webp|mp4|docx?)(?:$|\?)|mailto:|wp-admin", re.I)
+
+
+def _pl_role(cell):
+    c = " ".join(cell.lower().split())
+    return next((r for r, rx in _PL_COLS if re.search(rx, c)), None) if 0 < len(c) <= 60 else None
+
+
+def _pl_year(s):
+    """'2023-24', '2023 - 2024', 'AY 2023/24' -> '2023-24'; a lone '2024' -> '2024'; else None."""
+    for m in _PL_YEAR.finditer(s or ""):
+        if m.group(1):
+            a, b = int(m.group(1)), int(m.group(2))
+            if b == (a + 1) % 100:
+                return f"{a}-{b:02d}"
+        elif 2005 <= int(m.group(3)) <= 2027:
+            return m.group(3)
+    return None
+
+
+def _pl_int(cell):
+    m = re.fullmatch(r"\s*(\d{1,5})\s*\+?\s*", (cell or "").replace(",", ""))
+    return int(m.group(1)) if m else None
+
+
+def _pl_lpa(cell, bare=False):
+    """Pay in lakh rupees a year: '12 LPA', '3.5 Lakhs', '4,50,000', 'Rs 25000 per month', '1.2 Cr'. None if unclear.
+    A bare small number ('4.5') counts only when the column header gives the unit (bare=True): in a shifted row it is a serial."""
+    t = (cell or "").lower().replace(",", "")
+    m = re.search(r"(\d+(?:\.\d+)?)", t)
+    if not m:
+        return None
+    v = float(m.group(1))
+    if re.search(r"\bcr(?:ore)?s?\b", t):
+        v *= 100
+    elif v >= 10000:
+        v = v * 12 / 1e5 if re.search(r"month|\bp\.?\s?m\b", t) else v / 1e5
+    elif not (re.search(r"lpa|lakh|lac|\bl\b|p\.?\s?a\b", t) or bare):
+        return None
+    return round(v, 2) if 0.5 <= v <= 300 else None
+
+
+def _pl_name(cell):
+    c = " ".join((cell or "").split()).strip(" .,-:;")
+    return c[:80] if c and not re.fullmatch(r"[\d\W]*", c) and c.lower() not in ("nil", "na", "n/a", "total") else None
+
+
+def _pl_stats(vals):
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return None
+    n = len(vals)
+    med = vals[n // 2] if n % 2 else (vals[n // 2 - 1] + vals[n // 2]) / 2
+    return {"n": n, "highest": vals[-1], "average": round(sum(vals) / n, 2), "median": round(med, 2)}
+
+
+def _pl_top(counter, k=40):
+    return dict(counter.most_common(k))
+
+
+def placement_table(rows, context=""):
+    """One table (list of rows of cell texts) -> a summary dict, or None when it is not a placement table.
+    Shapes: 'students' (one row per placed student: counted, names dropped), 'companies' (company and number placed),
+    'years' (one row per year), 'courses' (one row per course or branch)."""
+    for h in range(min(3, len(rows))):
+        roles = [_pl_role(c) for c in rows[h]]
+        if sum(r is not None for r in roles) >= 2:
+            break
+    else:
+        return None
+    col = {}
+    for i, r in enumerate(roles):
+        col.setdefault(r, i)
+    body = [r for r in rows[h + 1:] if any(c.strip() for c in r) and not re.match(r"\s*(?:grand )?total\b", " ".join(r[:2]), re.I)
+            and sum(_pl_role(c) is not None for c in r) < 2]
+    cell = lambda r, k: r[col[k]] if k in col and col[k] < len(r) else ""
+    bare = {k: bool(re.search(r"lpa|lakh|lac|\bin l", rows[h][i].lower())) for k, i in col.items()}
+    lpa = lambda r, k: _pl_lpa(cell(r, k), bare[k]) if k in col else None
+    ctx_year = _pl_year(context)
+    who = "name" in col or "roll" in col
+    if who and ("company" in col or "ctc" in col):
+        body = [r for r in body if _pl_name(cell(r, "company")) or lpa(r, "ctc") is not None]
+        if len(body) < 3:
+            return None
+        out = {"shape": "students", "year": ctx_year, "placed": len(body),
+               "by_company": _pl_top(collections.Counter(n for r in body if (n := _pl_name(cell(r, "company")))))}
+        if "course" in col:
+            out["by_course"] = _pl_top(collections.Counter(n for r in body if (n := _pl_name(cell(r, "course")))))
+        if "year" in col:
+            out["by_year"] = dict(collections.Counter(y for r in body if (y := _pl_year(cell(r, "year")))))
+            out["year"] = out["year"] if len(out["by_year"]) <= 1 else None   # the years are in the rows
+        if "ctc" in col:
+            out["pay_lpa"] = _pl_stats([lpa(r, "ctc") for r in body])
+        return out
+    if who:
+        return None   # a list of people with no employer or pay: staff, committee or alumni
+    count = "placed" if "placed" in col else "offers" if "offers" in col else None
+    if "company" in col and count:
+        pairs = [(n, v) for r in body if (n := _pl_name(cell(r, "company"))) and (v := _pl_int(cell(r, count))) is not None]
+        if len(pairs) < 2:
+            return None
+        by = collections.Counter()
+        for n, v in pairs:
+            by[n] += v
+        out = {"shape": "companies", "year": ctx_year, count: sum(by.values()), "by_company": _pl_top(by)}
+        if "ctc" in col:
+            out["pay_lpa"] = _pl_stats([lpa(r, "ctc") for r in body])
+        return out
+    nums = [k for k in ("placed", "offers", "eligible", "companies") if k in col]
+    pays = [k for k in ("highest", "average", "median") if k in col]
+    key = "year" if "year" in col else "course" if "course" in col else None
+    if not key or not (nums or pays):
+        return None
+    out_rows = []
+    for r in body:
+        label = _pl_year(cell(r, key)) if key == "year" else _pl_name(cell(r, key))
+        vals = {k: _pl_int(cell(r, k)) for k in nums} | {f"{k}_lpa": lpa(r, k) for k in pays}
+        vals = {k: v for k, v in vals.items() if v is not None}
+        if label and vals:
+            out_rows.append({key: label, **vals})
+    if not out_rows:
+        return None
+    return {"shape": "years" if key == "year" else "courses", "year": ctx_year, "rows": out_rows[:60]}
+
+
+def _cells(tr):
+    return [" ".join(td.get_text(" ", strip=True).split()) for td in tr.find_all(["td", "th"], recursive=False)]
+
+
+def placement_html(text, hint=""):
+    """Placement tables on an HTML page: innermost tables only (layout tables wrap the content)."""
+    soup = BeautifulSoup(text, "html.parser")
+    out = []
+    for t in soup.find_all("table"):
+        if t.find("table"):
+            continue
+        rows = [_cells(tr) for tr in t.find_all("tr")]
+        before = [e.get_text(" ", strip=True) for e in t.find_all_previous(["h1", "h2", "h3", "h4", "h5", "caption", "p", "strong"], limit=3)]
+        cap = t.find("caption")
+        found = placement_table(rows, " ".join([cap.get_text(" ", strip=True) if cap else ""] + before[::-1] + [hint]))
+        if found:
+            out.append(found)
+    return out
+
+
+def placement_pdf(text, hint=""):
+    """Placement tables in PDF text (layout mode): a header line, then lines with the same number of columns."""
+    out, rows, ctx = [], None, []
+    for line in text.splitlines() + [""]:
+        cells = [c for c in re.split(r"\s{2,}", line.strip()) if c]
+        roles = [_pl_role(c) for c in cells]
+        if sum(r is not None for r in roles) >= 2 and {"name", "company", "year", "placed", "course"} & set(roles):
+            if rows and (found := placement_table(rows, " ".join(ctx[-3:] + [hint]))):
+                out.append(found)
+            rows = [cells]
+            continue
+        if rows is not None and cells and len(cells) == len(rows[0]):
+            rows.append(cells)
+        elif cells and len(cells) <= 2:
+            ctx.append(" ".join(cells))
+    if rows and (found := placement_table(rows, " ".join(ctx[-3:] + [hint]))):
+        out.append(found)
+    return out
+
+
+def placement_links(text, base_url):
+    """Links on a placement page to the records themselves (year lists, statistics, reports), not policies or photos."""
+    return [l for l in site_links(text, base_url, [("placement", r"placement|placed|recruit|campus (?:drive|selection|interview)")])
+            if _PL_LINK.search(f"{l['text']} {l['url']}") and not _PL_SKIP.search(l["url"])]
+
+
 def _year_row(text, start):
     """After `start`, the first line with 2+ academic years (2020-21) and the next line with as many numbers -> {year: n}."""
     lines = text[start:start + 1500].splitlines()
@@ -470,7 +659,7 @@ def _site_root(host):
     return (host or "").lower().removeprefix("www.")
 
 
-def site_links(text, base_url):
+def site_links(text, base_url, topics=None):
     """A college's web page -> links on the same site about NAAC, NIRF, placements, fees or admission:
     [{"url", "text", "topic", "pdf"}], one per URL, in page order. Other sites (social media, the university) are left out."""
     from urllib.parse import urljoin, urlsplit
@@ -491,7 +680,7 @@ def site_links(text, base_url):
             continue
         label = re.sub(r"\s+", " ", a.get_text(" ") or a.get("title") or "").strip()[:80]
         hay = f"{label} {u.path} {u.query}".lower()
-        topic = next((t for t, rx in SITE_TOPICS if re.search(rx, hay)), None)
+        topic = next((t for t, rx in topics or SITE_TOPICS if re.search(rx, hay)), None)
         if topic and url not in seen:
             seen.add(url)
             out.append({"url": url, "text": label, "topic": topic, "pdf": u.path.lower().endswith(".pdf")})
