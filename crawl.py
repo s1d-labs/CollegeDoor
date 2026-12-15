@@ -527,7 +527,8 @@ def do_fee_web(hub, s, p):
     columns with their headers, in rupees as the page gives them. Scanned PDFs are listed in `tried` for a later OCR step."""
     found, tried = _read_tables(hub, s, p["links"], parse._FEE_LINK, parse._FEE_SKIP, parse.fee_links, parse.fee_html, parse.fee_pdf)
     hub.metric("fee_tables", len(found))
-    yield f"fee-web/{p['aishe_code']}", {"kind": "fee-web", "aishe_code": p["aishe_code"], "tables": found, "tried": tried}
+    # v 2 (2026-12-16): tables carry the heading path as context; records without v came from the first code and are redone
+    yield f"fee-web/{p['aishe_code']}", {"kind": "fee-web", "v": 2, "aishe_code": p["aishe_code"], "tables": found, "tried": tried}
 
 
 def do_site_geo(hub, s, p):

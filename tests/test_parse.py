@@ -459,3 +459,8 @@ def test_fee_html_names_the_programme_from_the_headings():
     a, b = parse.fee_html(page)
     assert a["context"].startswith("School of Law > B.Com. LL.B. > Annual Tuition Fee") and a["year"] == "2027-28"
     assert "B.B.A. LL.B." in b["context"] and b["rows"] == [{"label": "I Year", "rs": [141000]}]
+
+
+def test_placement_pay_stats_drop_a_serial_read_as_pay():
+    assert parse._pl_stats([2.4, 3.0, 1.8, 96.0, 2.0]) == {"n": 4, "highest": 3.0, "average": 2.3, "median": 2.2}
+    assert parse._pl_stats([18.0, 75.0, 12.0]) == {"n": 3, "highest": 75.0, "average": 35.0, "median": 18.0}

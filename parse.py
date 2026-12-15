@@ -438,9 +438,11 @@ def _pl_stats(vals):
     vals = sorted(v for v in vals if v is not None)
     if not vals:
         return None
+    mid = lambda v: v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2
+    # shortcut: a pay over 20x the list's median is a serial or a misread cell (7 lists on 2026-12-15, 22x-56x); a real one-off is lost too
+    vals = [v for v in vals if v <= 20 * mid(vals)]
     n = len(vals)
-    med = vals[n // 2] if n % 2 else (vals[n // 2 - 1] + vals[n // 2]) / 2
-    return {"n": n, "highest": vals[-1], "average": round(sum(vals) / n, 2), "median": round(med, 2)}
+    return {"n": n, "highest": vals[-1], "average": round(sum(vals) / n, 2), "median": round(mid(vals), 2)}
 
 
 def _pl_top(counter, k=40):

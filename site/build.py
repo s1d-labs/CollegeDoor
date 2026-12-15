@@ -834,13 +834,14 @@ def build(exp, out):
                 site_fee[c] = [{"url": l["url"], "text": l.get("text") or ""} for l in d["links"]["fee"][:8]]
     fee_web = {}   # fee tables on the college's own website (project collegedoor-fee-web): own college only, like placement-web
     for k, d in rows(exp / "fee-web.tsv"):
+        if d.get("v", 1) < 2:
+            continue   # the first code put the link URL in the context and missed the programme name; those colleges are redone
         seen, tabs = set(), []
         for t in d.get("tables") or []:
             sig = json.dumps([t.get("context"), t.get("columns"), t.get("rows")], sort_keys=True)
             if sig not in seen:   # the same table on a page and in its PDF
                 seen.add(sig)
-                ctx = re.sub(r"\s*https?://\S+", "", t.get("context") or "").strip()   # records before 2026-12-16 00:40 IST carry the link URL
-                tabs.append({**t, "rows": t["rows"][:25], "context": ctx or None})
+                tabs.append({**t, "rows": t["rows"][:25]})
         if tabs and d["aishe_code"] in colleges:
             fee_web[d["aishe_code"]] = tabs[:12]   # shortcut: a college with a table per programme (Kristu Jayanti: 206) shows the first 12
     print(f"fee pages: {len(fee_web)} colleges with a fee table")
