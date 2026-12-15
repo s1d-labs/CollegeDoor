@@ -148,7 +148,7 @@ PROJECTS += [
         "target": "college-placement-pages", "proxy": "", "probe": None,   # thousands of hosts; one label so the hub caps the workers
         "unit_label": "college", "record_label": "college",
         "items": [{"key": c, "payload": {"kind": "placement-web", "aishe_code": c, "links": json.loads(j), "expected": 1}}
-                  for c, j in PL_LINKS[:5]],   # pilot (lab rule: 3-5 items first); all items after the pilot run is checked
+                  for c, j in PL_LINKS],   # pilot of 5 passed on 2026-12-15 (5 done, 0 failed, no blocks); all seeded
     },
 ]
 
