@@ -874,30 +874,6 @@ def mhtcet_ai(text):
     return out
 
 
-def nic_orcr(text, year, board):
-    """Opening / closing rank report of an NIC counselling site (admissions.nic.in/<board>/Applicant/report/orcrreport.aspx):
-    one table with a header row (Round, Institute, Program, Stream, Seat Type, Quota, Category, Opening Rank, Closing Rank). -> [(id, record)]"""
-    soup = BeautifulSoup(text, "html.parser")
-    head, out = None, []
-    norm = lambda c: re.sub(r"[^a-z]", "_", c.lower()).strip("_")
-    for tr in soup.find_all("tr"):
-        cells = [" ".join(html.unescape(td.get_text(" ", strip=True)).split()) for td in tr.find_all(["td", "th"], recursive=False)]
-        if "Closing Rank" in cells and "Institute" in cells:
-            head = [norm(c) for c in cells]
-            continue
-        if not head or len(cells) != len(head) or not re.fullmatch(r"\d+", cells[0] or ""):
-            continue
-        d = {k: v for k, v in zip(head, cells) if k not in ("sr_no", "s_no", "sno")}
-        for k in ("opening_rank", "closing_rank"):   # round 2 of WBJEE 2026 writes "1657.0"
-            if re.fullmatch(r"\d+(\.0+)?", d.get(k) or ""):
-                d[k] = int(float(d[k]))
-        rnd = re.sub(r"\D", "", d.get("round", "")) or "0"
-        key = "|".join(d.get(k, "") for k in ("institute", "program", "stream", "seat_type", "quota", "category"))
-        out.append((f"{board}/{year}/r{rnd}/" + hashlib.sha1(key.encode()).hexdigest()[:16],
-                    {"kind": "nic-orcr", "board": board, "year": year, **d}))
-    return out
-
-
 def _round_label(text):
     m = re.search(r"(MOCK|FIRST|SECOND|THIRD|FOURTH|FIFTH|EXTENDED|SPECIAL|FINAL|[1-9](?:ST|ND|RD|TH))[A-Z ]{0,30}?ROUND|ROUND[- ]*([1-9IV]+)", text[:3000], re.I)
     return re.sub(r"\s+", " ", m.group(0)).upper() if m else ""

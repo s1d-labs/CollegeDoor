@@ -199,18 +199,6 @@ PROJECTS += [
     },
 ]
 
-PROJECTS += [
-    {
-        "name": f"{FAMILY}-state-orcr", "title": "State counselling on the NIC framework: opening and closing ranks (WBJEE)",
-        "target": "admissions.nic.in", "proxy": "IN", "probe": None,
-        "reset_failed": True,   # a runner job that started before this kind existed fails its items with "unknown kind"
-        "unit_label": "year", "record_label": "seat group",
-        # board ids from the WBJEEB OR-CR report links (checked 2026-12-14): 1341124/5/621 for 2024/25/26
-        "items": [{"key": f"wbjee-{y}", "payload": {"kind": "nic-orcr", "site": "wbjeeb", "board": "wbjee", "board_id": b, "year": y, "expected": 4000}}
-                  for y, b in ((2024, "134112421"), (2025, "134112521"), (2026, "134112621"))],
-    },
-]
-
 # State counselling cut-off PDFs (links read from each board's page on 2026-12-14). round = order inside the year;
 # stage = the board's own name of it. Only the main rounds feed the predictor; stray / special rounds are kept as records.
 KEA = "https://cetonline.karnataka.gov.in/keawebentry456/ugcet{y}/PROF_CODE_E_{l}_{d}english.pdf"   # l: R = general, H = Hyderabad-Karnataka
@@ -263,7 +251,7 @@ for _st, (_title, _target) in {
 MP_DTE = "https://dte.mponline.gov.in/Quick%20Links/OnlineCounselling/{y}/OPCL/BE/BE_{t}_{y}.pdf"
 MP_ROUNDS = (("RF", "First round"), ("FU", "Upgrade round"), ("SR", "Second round"), ("TR", "Qualifying-exam round"))
 # Boards on the NIC counselling framework (admissions.nic.in getAgencyBoardInfo, read 2026-12-14): 2024-2026, without the school
-# scheme (143), ITI (158), JoSAA (106, project josaa) and WBJEE engineering (project state-orcr)
+# scheme (143), ITI (158) and JoSAA (106, project josaa). WBJEE (13411) is here since 2026-12-15 (it was project state-orcr).
 NIC_BOARDS = json.loads((Path(__file__).resolve().parent / "nic_boards.json").read_text())
 PROJECTS += [
     {
