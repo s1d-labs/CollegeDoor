@@ -763,7 +763,7 @@ def main():
             item = items[0]
             try:
                 n = run_item(hub, s, item)
-            except (Skip, requests.RequestException, ValueError) as e:
+            except Exception as e:   # one bad item (404, broken PDF, pdftotext error) fails that item, not the worker
                 hub.complete([item["key"]], "failed", error=f"{type(e).__name__}: {e}"[:200])
                 continue
             hub.complete([item["key"]], "done", fetched=n)

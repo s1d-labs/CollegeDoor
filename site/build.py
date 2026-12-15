@@ -99,6 +99,24 @@ def unesc(s):
     return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
 
 
+_ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5}
+
+
+def rkey(d):
+    """Order of a counselling round inside its year. NIC round names ('Round 2', 'Special Round 2', 'Mop-Up Round') are distinct
+    rounds: the key keeps the name, so two rounds never share a key. Regular rounds come first, then additional and special rounds,
+    then spot and mop-up rounds, then stray-vacancy rounds; a second phase comes after the first. Other boards: their own label."""
+    if d.get("kind") != "nic-json":
+        return (0, d.get("round") or d.get("list") or 1)
+    n = d.get("RoundName") or ""
+    low = n.lower()
+    phase = 2 if re.search(r"phase\W*(?:ii|2)\b|\b2nd phase", low) else 1
+    stage = 3 if "stray" in low else 2 if re.search(r"spot|mop", low) else 1 if re.search(r"special|additional", low) else 0
+    m = re.search(r"round\W*(?:no\W*)?(\d+|i{1,3}|iv|v)\b", low) or re.search(r"(\d+)", low)
+    num = (int(m.group(1)) if m.group(1).isdigit() else _ROMAN[m.group(1)]) if m else 0
+    return (1, phase, stage, num, n)
+
+
 def rows(f, required=False):
     if not f.exists():
         if required:
@@ -655,16 +673,13 @@ def build(exp, out):
 
     st_v = collections.defaultdict(dict)   # (exam, institute key, course, seat, female, catrank) -> {(year, round): close}
     st_name = {}   # (exam, institute key) -> the name in the latest list (KCET, KEAM and Gujarat medical key on the college code)
-    def rkey(d):   # the round's order inside its year
-        if d.get("kind") == "nic-json":
-            m = re.search(r"\d+", d.get("RoundName") or "")
-            return int(m.group()) if m else 50   # spot, special and upgrade rounds come after the numbered ones
-        return d.get("round") or d.get("list") or 1
     recs = [(k, d | {"round": rkey(d)}) for f in ("state-cutoffs.tsv", "counselling.tsv") for k, d in rows(exp / f)]
     for k, d in sorted(recs, key=lambda kd: (kd[1]["year"], kd[1]["round"])):
         for ex, (ik, inst), course, seat, fem, cr, v in st_seats(d):
             st_name[(ex, ik)] = " ".join(inst.split())
-            st_v[(ex, ik, " ".join(course.split()), seat, fem, cr)][(d["year"], d["round"])] = v
+            cell = st_v[(ex, ik, " ".join(course.split()), seat, fem, cr)]
+            old = cell.get((d["year"], d["round"]))   # a seat listed twice in one round: its closing value is the last one allotted
+            cell[(d["year"], d["round"])] = v if old is None else (min if {**ST_EX, **GEN_EX}[ex].get("score") else max)(old, v)
     state = {"exams": {}, "inst": [], "course": [], "rows": {}}
     s_inst, s_course = {}, {}
     for ex, cfg in {**ST_EX, **GEN_EX}.items():

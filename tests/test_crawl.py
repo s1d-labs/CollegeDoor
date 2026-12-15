@@ -22,3 +22,35 @@ def test_bad_site_urls_do_not_crash():
     assert r is None and bad.startswith("bad url")
     page = '<a href="http://[contact-form-7 id=307ab9c title=Appointment]">NAAC</a><a href="//[x">NIRF</a><a href="/naac.html">NAAC</a>'
     assert [l["url"] for l in crawl.parse.site_links(page, "http://www.dions.co.in/")] == ["http://www.dions.co.in/naac.html"]
+
+
+def test_a_failing_item_does_not_stop_the_worker(monkeypatch):
+    """A RuntimeError in one item (a 404 PDF) marks that item failed; the worker goes on to the next item."""
+    calls = []
+
+    class Hub:
+        settings = {"delay_ms": 0}
+        def __init__(self, *a, **k):
+            self.items = [{"key": "bad", "payload": {"kind": "t"}}, {"key": "good", "payload": {"kind": "t"}}]
+        def claim(self, *a, **k):
+            return [self.items.pop(0)] if self.items else []
+        def record(self, *a):
+            pass
+        def complete(self, keys, status, **k):
+            calls.append((keys[0], status))
+        def close(self, *a):
+            calls.append(("close",) + a)
+
+    def kind(hub, s, p):
+        if not calls:
+            raise RuntimeError("HTTP 404")
+        yield "r1", {}
+
+    monkeypatch.setattr(crawl, "HubClient", Hub)
+    monkeypatch.setattr(crawl, "KINDS", {"t": kind})
+    monkeypatch.setattr(crawl, "pause", lambda hub: None)
+    monkeypatch.setattr(crawl, "stop_flag", lambda: None)
+    monkeypatch.setenv("SCRAPE_POOL_PROJECT", "test")
+    monkeypatch.setattr(sys, "argv", ["crawl.py"])
+    crawl.main()
+    assert calls == [("bad", "failed"), ("good", "done"), ("close",)]
